@@ -1,17 +1,19 @@
 // Seed figures for the Rivera household, used the first time the site opens.
 // Every number here is a realistic monthly household figure in dollars.
-// Category colours are muted ink tones, like entries written in different pens.
+// Category colours are bright identity hues that stay legible on the dark
+// canvas; each category also carries its monthly budget, which the pace
+// bars on the dashboard measure spending against.
 
 export const CATEGORIES = [
-  { id: "housing", label: "Housing", color: "#3d4a68", bucket: "needs" },
-  { id: "groceries", label: "Groceries", color: "#4f7a3d", bucket: "needs" },
-  { id: "transport", label: "Transport", color: "#5b7fa6", bucket: "needs" },
-  { id: "utilities", label: "Utilities", color: "#b08a2e", bucket: "needs" },
-  { id: "health", label: "Health", color: "#7a5c7e", bucket: "needs" },
-  { id: "dining", label: "Dining out", color: "#c2542e", bucket: "wants" },
-  { id: "fun", label: "Entertainment", color: "#c07a3a", bucket: "wants" },
-  { id: "shopping", label: "Shopping", color: "#7d8b5f", bucket: "wants" },
-  { id: "savings", label: "Savings", color: "#2e6b4f", bucket: "savings" },
+  { id: "housing", label: "Housing", color: "#818cf8", bucket: "needs", budget: 1500 },
+  { id: "groceries", label: "Groceries", color: "#4ade80", bucket: "needs", budget: 600 },
+  { id: "transport", label: "Transport", color: "#38bdf8", bucket: "needs", budget: 200 },
+  { id: "utilities", label: "Utilities", color: "#facc15", bucket: "needs", budget: 250 },
+  { id: "health", label: "Health", color: "#c084fc", bucket: "needs", budget: 100 },
+  { id: "dining", label: "Dining out", color: "#fb7185", bucket: "wants", budget: 200 },
+  { id: "fun", label: "Entertainment", color: "#f472b6", bucket: "wants", budget: 100 },
+  { id: "shopping", label: "Shopping", color: "#2dd4bf", bucket: "wants", budget: 150 },
+  { id: "savings", label: "Savings", color: "#34d399", bucket: "savings", budget: 970 },
 ];
 
 export function categoryById(id) {

@@ -10,9 +10,9 @@ HearthLedger is a household budget site that runs entirely from its own static f
 
 ## What's inside
 
-The dashboard leads with the month in one line — *"Of every $100 that came in, $52 went out, $8 was saved, and $40 is still yours"* — over one stacked bar (went out / saved / still yours) whose slices can be picked to read each slice's story, a safe-to-spend-per-day figure, and a money-in-motion timeline of the next bills due. Six sections, all working:
+The dashboard opens with one number — **$1,625.17 safe to spend** of November's $4,850 income, after every bill still due — over a spending pace graph (actual spending against the even-pace line), the month in one stacked bar (went out / saved / still yours) whose slices can be picked to read each slice's story, category bars measured against monthly budgets with a tick at today's pace, next bills in due order, and a debt-free date. Six sections, all working:
 
-- **The month (dashboard)** — the verdict sentence and bar, safe-to-spend per day, next bills in due order, latest entries, what needs attention, spending by category (9 categories), six months of income vs spending with each month's surplus, and savings account progress.
+- **The month (dashboard)** — safe-to-spend verdict with pace graph, the one-bar month split, category pace bars (9 categories), next bills, latest entries, closest goal with progress ring, six months of income vs spending with each month's surplus, what needs attention, debt-free date, and November in numbers.
 - **Budget plan** — the 50/30/20 rule: set take-home pay (type it or slide it) and see November measured against needs, wants and savings targets, each with its verdict in words.
 - **Entries** — add, edit and delete expense entries with dates and categories, filter by category, totals per category. Saved in your browser.
 - **Bills** — every regular payment with its due day, overdue and due-soon marked, tick them off as paid (struck through and stamped), add new ones.
