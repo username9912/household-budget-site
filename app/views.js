@@ -1,14 +1,20 @@
 // Section views for the dashboard: each returns the HTML for one page,
 // and the matching bind function wires its controls. Every figure comes
 // from the store, so an entry written on one page shows up on all the
-// others — the dashboard's bento cells always agree with each other.
+// others. The bento cells always agree with each other.
+//
+// Copy rules for every string in this file: no em dashes, at most 14
+// words per sentence, numbers first, no instructions about the page
+// itself. One design system at every width: the same components and
+// the same labels on desktop and phone.
 
 import { CATEGORIES, categoryById } from "./data.js";
 import {
   state, save, nextId, money, totalSpent, spentByCategory, spentByBucket,
   savingsRate, billsTotal, unpaidBillsTotal,
 } from "./store.js";
-import { categoryBars, monthChart, progressRule, verdictBar, paceGraph, goalRing } from "./charts.js";
+import { categoryBars, monthChart, progressRule, verdictBar, paceGraph, goalRing, sparkline, sankey } from "./charts.js";
+import { icon, iconTile, billTile, goalTile, goalMark } from "./icons.js";
 
 // The dashboard's present day: the seed figures run to late November 2026.
 const TODAY = 28;
@@ -81,6 +87,26 @@ function debtFreeDate(months) {
   return `${names[idx]} ${year}`;
 }
 
+// A KPI delta chip: triangle plus percent against last month. Colour
+// follows whether the direction is good for the household.
+function deltaChip(current, previous, prevLabel, downIsGood) {
+  if (!previous) return "";
+  const pct = ((current - previous) / previous) * 100;
+  const rounded = Math.round(Math.abs(pct));
+  if (rounded === 0) return `<span class="delta flat">flat vs ${prevLabel}</span>`;
+  const up = pct > 0;
+  const good = downIsGood ? !up : up;
+  return `<span class="delta ${good ? "good" : "bad"}">${icon(up ? "triUp" : "triDown", 10)} ${up ? "up" : "down"} ${rounded}% vs ${prevLabel}</span>`;
+}
+
+function kpiCard({ label, mark, hueA, hueB, value, series, chip }) {
+  return `<section class="cell kpi span-3" aria-label="${label}">
+    <div class="kpi-head">${iconTile({ icon: mark, hueA, hueB }, 36)}<span class="kpi-label">${label}</span></div>
+    <p class="kpi-figure" data-count="${value}" data-format="money0">${"$" + Math.round(value).toLocaleString("en-US")}</p>
+    <div class="kpi-foot">${sparkline(series, hueA, hueB)}${chip}</div>
+  </section>`;
+}
+
 export function dashboardView() {
   const f = monthFigures();
   const inBlack = f.stillYours >= 0;
@@ -91,8 +117,8 @@ export function dashboardView() {
   const saved100 = state.income ? Math.round((f.savedAmt / state.income) * 100) : 0;
   const yours100 = 100 - went100 - saved100;
   const per100 = inBlack
-    ? `Of every $100 that came in, <span class="fig-spent">$${went100}</span> went out, <span class="fig-saved">$${saved100}</span> was saved, and <span class="fig-yours">$${yours100}</span> is still yours.`
-    : `Of every $100 that came in, <span class="fig-spent">$${went100}</span> went out and <span class="fig-saved">$${saved100}</span> was saved — the month is $${Math.abs(yours100)} over.`;
+    ? `Of every $100 in, <span class="fig-spent">$${went100}</span> went out. <span class="fig-saved">$${saved100}</span> was saved. <span class="fig-yours">$${yours100}</span> is still yours.`
+    : `Of every $100 in, <span class="fig-spent">$${went100}</span> went out. <span class="fig-saved">$${saved100}</span> was saved. The month is $${Math.abs(yours100)} over.`;
 
   const segments = [
     { id: "spent", label: "Went out", amount: f.wentOut },
@@ -110,17 +136,53 @@ export function dashboardView() {
   const washer = state.goals.find((g) => g.id === "g3");
 
   verdictDetails = {
-    spent: `Went out: <span class="fig">${money(f.wentOut)}</span> across ${state.expenses.length - 1} entries. Housing alone is <span class="fig">${money(housing)}</span> — ${housingShare}% of it. Groceries came to <span class="fig">${money(groceries.amount)}</span> in ${groceryShops} weekly shops; dining out, the cinema and Sofia's boots together are ${money(smallStuff)}.`,
-    saved: `Saved: <span class="fig">${money(f.savedAmt)}</span> — the monthly transfer written on 20 November, ${saved100}% of income. The plan asks for 20%. The emergency fund stands at <span class="fig">${money(emergency.saved)}</span> of ${money(emergency.target)}${washer ? `, and the washing machine is ${money(Math.max(0, washer.target - washer.saved))} from done` : ""}.`,
-    yours: `Still yours: <span class="fig">${money(f.stillYours)}</span>. Bills still due take <span class="fig">${money(f.unpaid)}</span> of it, leaving <span class="fig">${money(f.balance)}</span> — that is <span class="fig">${money(safePerDay)}</span> a day for the ${f.daysLeft} day${f.daysLeft === 1 ? "" : "s"} left in November.`,
+    spent: `Went out: <span class="fig">${money(f.wentOut)}</span> across ${state.expenses.length - 1} entries. Housing alone is <span class="fig">${money(housing)}</span>, ${housingShare}% of it. Groceries came to <span class="fig">${money(groceries.amount)}</span> in ${groceryShops} weekly shops. Dining, cinema and boots together: <span class="fig">${money(smallStuff)}</span>.`,
+    saved: `Saved: <span class="fig">${money(f.savedAmt)}</span> this month, ${saved100}% of income. The plan asks for 20%. The emergency fund holds <span class="fig">${money(emergency.saved)}</span> of ${money(emergency.target)}.${washer ? ` The washing machine needs <span class="fig">${money(Math.max(0, washer.target - washer.saved))}</span> more.` : ""}`,
+    yours: `Still yours: <span class="fig">${money(f.stillYours)}</span>. Bills still due take <span class="fig">${money(f.unpaid)}</span>. That leaves <span class="fig">${money(f.balance)}</span>, or <span class="fig">${money(safePerDay)}</span> a day for ${f.daysLeft} day${f.daysLeft === 1 ? "" : "s"}.`,
   };
 
   // Pace insight: where the actual line sits against the even pace.
   const idealToday = state.income * (TODAY / DAYS_IN_MONTH);
   const paceGap = idealToday - f.wentOut;
   const paceInsight = paceGap >= 0
-    ? `Spending is running <span class="fig">${money(paceGap)}</span> under the even pace — at this rate November ends with money to spare.`
-    : `Spending is running <span class="fig">${money(-paceGap)}</span> ahead of the even pace — the last ${f.daysLeft} days need care.`;
+    ? `Spending is <span class="fig">${money(paceGap)}</span> under pace. November ends with room to spare.`
+    : `Spending is <span class="fig">${money(-paceGap)}</span> ahead of pace. The last ${f.daysLeft} days need care.`;
+
+  // Streak: consecutive months, this one included, that stayed under pace.
+  let streak = paceGap >= 0 ? 1 : 0;
+  for (let i = state.history.length - 1; i >= 0; i--) {
+    if (state.history[i].spent < state.history[i].income) streak += 1;
+    else break;
+  }
+  const streakChip = streak >= 2
+    ? `<span class="streak-chip">${icon("flame", 14)} ${streak} months under pace</span>` : "";
+
+  // KPI row: four small cards with six-month sparklines and delta chips.
+  const hist = state.history;
+  const prev = hist[hist.length - 1] || { month: "Oct", income: 0, spent: 0, saved: 0, billsDue: 0 };
+  const wentSeries = [...hist.map((h) => h.spent - h.saved), f.wentOut];
+  const kpis = [
+    kpiCard({
+      label: "Income", mark: "banknote", hueA: "#60A5FA", hueB: "#3B82F6", value: state.income,
+      series: [...hist.map((h) => h.income), state.income],
+      chip: deltaChip(state.income, prev.income, prev.month, false),
+    }),
+    kpiCard({
+      label: "Spent", mark: "card", hueA: "#FF7A59", hueB: "#E85D3F", value: f.wentOut,
+      series: wentSeries,
+      chip: deltaChip(f.wentOut, prev.spent - prev.saved, prev.month, true),
+    }),
+    kpiCard({
+      label: "Saved", mark: "piggy", hueA: "#34D399", hueB: "#10B981", value: f.savedAmt,
+      series: [...hist.map((h) => h.saved), f.savedAmt],
+      chip: deltaChip(f.savedAmt, prev.saved, prev.month, false),
+    }),
+    kpiCard({
+      label: "Bills due", mark: "receipt", hueA: "#FFC24B", hueB: "#F59E0B", value: f.unpaid,
+      series: [...hist.map((h) => h.billsDue), f.unpaid],
+      chip: deltaChip(f.unpaid, prev.billsDue, prev.month, true),
+    }),
+  ].join("");
 
   // Next bills, in the order they fall due.
   const unpaidBills = state.bills.filter((b) => !b.paid).sort((a, b) => a.dueDay - b.dueDay);
@@ -128,6 +190,7 @@ export function dashboardView() {
     const stateText = b.dueDay < TODAY ? "Overdue" : b.dueDay === TODAY ? "Due today" : `In ${b.dueDay - TODAY} days`;
     const stateClass = b.dueDay < TODAY ? "overdue" : b.dueDay === TODAY ? "today" : "soon";
     return `<div class="bill-row">
+      ${billTile(b.name, 36)}
       <span class="bill-date">${b.dueDay} <small>Nov</small></span>
       <span class="bill-main"><p class="bill-name-txt">${esc(b.name)}</p><span class="bill-state ${stateClass}">${stateText}</span></span>
       <span class="bill-amt">${money(b.amount)}</span>
@@ -136,11 +199,13 @@ export function dashboardView() {
 
   const nearestGoal = [...state.goals].sort((a, b) => (b.saved / b.target) - (a.saved / a.target))[0];
   const nearestPct = nearestGoal ? (nearestGoal.saved / nearestGoal.target) * 100 : 0;
+  const nearestMark = nearestGoal ? goalMark(nearestGoal.name) : null;
   const otherGoals = state.goals.filter((g) => g !== nearestGoal).map((g) => {
     const pct = Math.min(100, Math.round((g.saved / g.target) * 100));
+    const mark = goalMark(g.name);
     return `<div>
-      <div class="mini-goal-head"><span class="name">${esc(g.name)}</span><span class="fig">${money(g.saved)} of ${money(g.target)} · ${pct}%</span></div>
-      ${progressRule(pct)}
+      <div class="mini-goal-head"><span class="name">${goalTile(g.name, 28)}${esc(g.name)}</span><span class="fig">${money(g.saved)} of ${money(g.target)} · ${pct}%</span></div>
+      ${progressRule(pct, { hueA: mark.a, hueB: mark.b })}
     </div>`;
   }).join("");
 
@@ -153,11 +218,11 @@ export function dashboardView() {
        <div class="debt-compare">
          <div>
            <p class="cell-metric">${debtFreeDate(boosted.months)}</p>
-           <p class="insight">Paying <span class="fig">${money(d.payment + d.extra)}</span> a month (${money(d.payment)} + ${money(d.extra)} extra) clears the <span class="fig">${money(d.balance)}</span> at ${d.apr}% APR in ${boosted.months} months, with ${money(boosted.interest)} of interest.</p>
+           <p class="insight">Paying <span class="fig">${money(d.payment + d.extra)}</span> a month clears the <span class="fig">${money(d.balance)}</span> in ${boosted.months} months. Interest along the way: <span class="fig">${money(boosted.interest)}</span>.</p>
          </div>
          <div>
            <p class="cell-metric muted-metric">${debtFreeDate(basePayoff.months)}</p>
-           <p class="insight">At the minimum pace of <span class="fig">${money(d.payment)}</span> a month it takes ${basePayoff.months} months and ${money(basePayoff.interest)} of interest. The extra payment buys freedom <span class="fig">${basePayoff.months - boosted.months} months</span> sooner and keeps <span class="fig">${money(basePayoff.interest - boosted.interest)}</span> out of the bank's hands.</p>
+           <p class="insight">At <span class="fig">${money(d.payment)}</span> a month it takes ${basePayoff.months} months. Interest: <span class="fig">${money(basePayoff.interest)}</span>. The extra payment buys freedom <span class="fig">${basePayoff.months - boosted.months} months</span> sooner.</p>
          </div>
        </div>
        <p class="see-all"><a href="#/debt">Debt payoff</a></p>`
@@ -177,10 +242,13 @@ export function dashboardView() {
       <tr><td>Entries written</td><td class="num">${state.expenses.length}</td></tr>
       <tr><td>Bills paid</td><td class="num">${paidCount} of ${state.bills.length}</td></tr>
     </table>
-    <p class="insight">Every figure on this page comes from the same entries — change one on the Entries page and the whole month re-adds itself.</p>`;
+    <p class="insight">Every figure here comes from the same entries. Change one entry and the whole month re-adds itself.</p>`;
 
   const latest = [...state.expenses].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 6)
-    .map((e) => `<tr><td class="date">${fmtDate(e.date)}</td><td>${esc(e.name)}</td><td>${categoryById(e.category).label}</td><td class="num">${money(e.amount)}</td></tr>`).join("");
+    .map((e) => {
+      const cat = categoryById(e.category);
+      return `<tr><td class="date">${fmtDate(e.date)}</td><td>${esc(e.name)}</td><td><span class="cat-pill">${iconTile(cat, 24)}${cat.label}</span></td><td class="num">${money(e.amount)}</td></tr>`;
+    }).join("");
 
   // What needs attention, in order of urgency.
   const notes = [];
@@ -188,13 +256,13 @@ export function dashboardView() {
   const dueSoon = state.bills.filter((b) => !b.paid && b.dueDay >= TODAY && b.dueDay - TODAY <= 3).sort((a, b) => a.dueDay - b.dueDay);
   if (overdue.length) {
     const sum = overdue.reduce((s, b) => s + Number(b.amount || 0), 0);
-    const names = overdue.map((b) => esc(b.name)).join(", ");
-    notes.push(`<div class="note-item"><p><span class="note-amt">${money(sum)}</span> of bills are overdue — ${names}. <a href="#/bills">Bills page</a></p></div>`);
+    const names = overdue.map((b) => esc(b.name)).join("; ");
+    notes.push(`<div class="note-item"><p><span class="note-amt">${money(sum)}</span> of bills are overdue. ${names}. <a href="#/bills">Bills page</a></p></div>`);
   }
   if (dueSoon.length) {
     const sum = dueSoon.reduce((s, b) => s + Number(b.amount || 0), 0);
-    const names = dueSoon.map((b) => `${esc(b.name)} (day ${b.dueDay})`).join(", ");
-    notes.push(`<div class="note-item"><p><span class="note-amt">${money(sum)}</span> falls due within three days — ${names}. <a href="#/bills">Bills page</a></p></div>`);
+    const names = dueSoon.map((b) => `${esc(b.name)} (day ${b.dueDay})`).join("; ");
+    notes.push(`<div class="note-item"><p><span class="note-amt">${money(sum)}</span> falls due within three days. ${names}. <a href="#/bills">Bills page</a></p></div>`);
   }
   const buckets = spentByBucket();
   const targets = { needs: 50, wants: 30, savings: 20 };
@@ -203,16 +271,16 @@ export function dashboardView() {
   if (overBuckets.length) {
     for (const k of overBuckets) {
       const overBy = buckets[k] - (state.income * targets[k]) / 100;
-      notes.push(`<div class="note-item"><p><strong>${bucketNames[k]}</strong> are ${money(overBy)} past the ${targets[k]}% line of the plan. <a href="#/plan">Budget plan</a></p></div>`);
+      notes.push(`<div class="note-item"><p><strong>${bucketNames[k]}</strong> are ${money(overBy)} past the ${targets[k]}% line. <a href="#/plan">Budget plan</a></p></div>`);
     }
   } else {
     notes.push(`<div class="note-item"><p>All three buckets sit inside the 50/30/20 plan this month. <a href="#/plan">Budget plan</a></p></div>`);
   }
   if (nearestGoal) {
     const pct = Math.round((nearestGoal.saved / nearestGoal.target) * 100);
-    notes.push(`<div class="note-item"><p><strong>${esc(nearestGoal.name)}</strong> is ${pct}% saved — ${money(Math.max(0, nearestGoal.target - nearestGoal.saved))} to go. <a href="#/goals">Savings page</a></p></div>`);
+    notes.push(`<div class="note-item"><p><strong>${esc(nearestGoal.name)}</strong> is ${pct}% saved. ${money(Math.max(0, nearestGoal.target - nearestGoal.saved))} to go. <a href="#/goals">Savings page</a></p></div>`);
   }
-  notes.push(`<div class="note-item"><p>Savings rate is <span class="note-amt">${saved100}%</span> of income; the plan asks for 20%.</p></div>`);
+  notes.push(`<div class="note-item"><p>Savings rate is <span class="note-amt">${saved100}%</span> of income. The plan asks for 20%.</p></div>`);
 
   const months = [...state.history, { month: "Nov", income: state.income, spent: Math.round(f.spent) }];
   const surplusMonths = months.filter((m) => m.income - m.spent >= 0).length;
@@ -223,11 +291,14 @@ export function dashboardView() {
 
   return `
   <div class="bento">
-    <section class="cell cell-hi span-7" aria-label="Safe to spend">
-      <p class="cell-label">Safe to spend · rest of November</p>
-      <p class="hero-figure${f.balance < 0 ? " negative" : ""}">${money(f.balance)}</p>
-      <p class="hero-sub"><span class="fig">${money(safePerDay)}</span> a day for the ${f.daysLeft} day${f.daysLeft === 1 ? "" : "s"} left — what remains of the <span class="fig">${money(state.income)}</span> that came in, after every bill still due is paid.</p>
-      ${paceGraph(state.expenses, state.income, TODAY, DAYS_IN_MONTH)}
+    <section class="cell cell-hero span-7" aria-label="Safe to spend">
+      <div class="hero-top">
+        <p class="cell-label">Safe to spend · rest of November</p>
+        ${streakChip}
+      </div>
+      <p class="hero-figure${f.balance < 0 ? " negative" : ""}" data-count="${f.balance}" data-format="money">${money(f.balance)}</p>
+      <p class="hero-sub"><span class="fig">${money(safePerDay)}</span> a day for the ${f.daysLeft} day${f.daysLeft === 1 ? "" : "s"} left. Left from <span class="fig">${money(state.income)}</span> in. Bills due are already counted.</p>
+      <div class="pace-wrap"></div>
       <p class="insight">${paceInsight}</p>
     </section>
 
@@ -241,13 +312,14 @@ export function dashboardView() {
         <span>Spent <strong>${money(f.spent)}</strong></span>
         <span>Bills due <strong>${money(f.unpaid)}</strong></span>
       </div>
-      <p class="insight">Pick a slice of the bar to read its story.</p>
     </section>
+
+    ${kpis}
 
     <section class="cell span-7" aria-label="Where it went">
       <p class="cell-label">Where it went · against budget</p>
       ${categoryBars(f.byCat, PACE_PCT)}
-      <p class="insight">${topCat.category.label} took <span class="fig">${money(topCat.amount)}</span> — ${topShare}% of all spending. ${secondCat.category.label} are second at <span class="fig">${money(secondCat.amount)}</span>; the savings transfer is the only other line over $200.</p>
+      <p class="insight">${topCat.category.label} took <span class="fig">${money(topCat.amount)}</span>. That is ${topShare}% of all spending. ${secondCat.category.label} are second at <span class="fig">${money(secondCat.amount)}</span>. The savings transfer is the only other line over $200.</p>
     </section>
 
     <section class="cell span-5" aria-label="Next bills">
@@ -270,11 +342,11 @@ export function dashboardView() {
     <section class="cell span-5" aria-label="Closest goal">
       <p class="cell-label">Closest goal</p>
       ${nearestGoal ? `<div class="goal-flex">
-        ${goalRing(nearestPct)}
+        ${goalRing(nearestPct, nearestMark.a, nearestMark.b)}
         <div>
           <p class="cell-title">${esc(nearestGoal.name)}</p>
           <p class="cell-metric">${money(nearestGoal.saved)} <small>of ${money(nearestGoal.target)}</small></p>
-          <p class="insight">${money(Math.max(0, nearestGoal.target - nearestGoal.saved))} to go — the nearest of the three pots to done.</p>
+          <p class="insight">${money(Math.max(0, nearestGoal.target - nearestGoal.saved))} to go. The nearest of the three pots to done.</p>
         </div>
       </div>
       <div class="mini-goals">${otherGoals}</div>` : `<p class="empty-note">No savings goals yet. Open the first one on the Savings page.</p>`}
@@ -283,8 +355,8 @@ export function dashboardView() {
 
     <section class="cell span-7" aria-label="Income against spending by month">
       <p class="cell-label">Did we live within our means?</p>
-      ${monthChart(months)}
-      <p class="insight">${surplusMonths} of the last ${months.length} months finished with money left over — ${bestMonth.month} left the most, <span class="fig">+$${(bestMonth.income - bestMonth.spent).toLocaleString("en-US")}</span>. November so far leaves <span class="fig">+${money(f.stillYours)}</span> with ${f.daysLeft} days still to run.</p>
+      <div class="month-wrap"></div>
+      <p class="insight">${surplusMonths} of the last ${months.length} months finished with money left over. ${bestMonth.month} left the most before November, <span class="fig">+$${(bestMonth.income - bestMonth.spent).toLocaleString("en-US")}</span>. November so far leaves <span class="fig">+${money(f.stillYours)}</span> with ${f.daysLeft} days still to run.</p>
     </section>
 
     <section class="cell span-5" aria-label="Needs attention">
@@ -312,6 +384,49 @@ export function bindDashboard() {
       if (detail && verdictDetails[verdictPick]) detail.innerHTML = verdictDetails[verdictPick];
     });
   });
+  fitCharts();
+}
+
+/* ---------------- Charts that fit their container ---------------- */
+
+// The pace graph, month chart and Sankey are drawn at the pixel width
+// of their container, so their labels stay the same size on a phone as
+// on a desktop. Called after every render and on window resize.
+export function fitCharts() {
+  const pace = document.querySelector(".pace-wrap");
+  if (pace) {
+    pace.innerHTML = paceGraph(state.expenses, state.income, TODAY, DAYS_IN_MONTH, Math.max(280, Math.floor(pace.clientWidth)));
+  }
+  const month = document.querySelector(".month-wrap");
+  if (month) {
+    const f = monthFigures();
+    const months = [...state.history, { month: "Nov", income: state.income, spent: Math.round(f.spent) }];
+    month.innerHTML = monthChart(months, Math.max(280, Math.floor(month.clientWidth)));
+  }
+  const sank = document.querySelector(".sankey-wrap");
+  if (sank) {
+    sank.innerHTML = sankey(state.income, sankeyFlows(), Math.max(300, Math.floor(sank.clientWidth)));
+  }
+}
+
+function sankeyFlows() {
+  const buckets = spentByBucket();
+  const byCat = spentByCategory();
+  const stillYours = Math.max(0, state.income - totalSpent());
+  const defs = [
+    { id: "needs", label: "Needs", hueA: "#818CF8", hueB: "#6366F1" },
+    { id: "wants", label: "Wants", hueA: "#F472B6", hueB: "#EC4899" },
+    { id: "savings", label: "Savings", hueA: "#34D399", hueB: "#10B981" },
+  ];
+  const flows = defs.map((d) => ({
+    ...d,
+    amount: buckets[d.id],
+    children: byCat
+      .filter((s) => s.category.bucket === d.id)
+      .map((s) => ({ label: s.category.label, amount: s.amount, hueA: s.category.hueA, hueB: s.category.hueB })),
+  }));
+  flows.push({ id: "yours", label: "Still yours", amount: stillYours, hueA: "#FFC24B", hueB: "#F59E0B", children: [] });
+  return flows;
 }
 
 /* ---------------- Budget plan (50/30/20) ---------------- */
@@ -320,22 +435,37 @@ export function planView() {
   const buckets = spentByBucket();
   const targets = { needs: 50, wants: 30, savings: 20 };
   const labels = { needs: "Needs", wants: "Wants", savings: "Savings & debt" };
+  const bucketHues = {
+    needs: ["#818CF8", "#6366F1"],
+    wants: ["#F472B6", "#EC4899"],
+    savings: ["#34D399", "#10B981"],
+  };
   const rows = Object.keys(targets).map((key) => {
     const actual = buckets[key];
     const targetAmt = (state.income * targets[key]) / 100;
     const share = state.income ? (actual / state.income) * 100 : 0;
     const over = actual > targetAmt;
+    const [ha, hb] = bucketHues[key];
     return `
       <div class="bucket">
         <div class="bucket-head"><span class="bucket-name">${labels[key]}</span><span class="bucket-fig">${money(actual)} of ${money(targetAmt)}</span></div>
-        ${progressRule(share, { over, tickAt: targets[key], amber: key === "savings" })}
+        ${progressRule(share, { over, tickAt: targets[key], hueA: ha, hueB: hb })}
         <p class="bucket-verdict${over ? " over" : ""}">${over
-          ? `${money(actual - targetAmt)} past the ${targets[key]}% line — this bucket is over its share of the plan.`
+          ? `${money(actual - targetAmt)} past the ${targets[key]}% line. This bucket is over its share.`
           : `${Math.round(share)}% of income, inside the ${targets[key]}% line with ${money(targetAmt - actual)} to spare.`}</p>
       </div>`;
   }).join("");
+  const catRows = spentByCategory().map((s) => {
+    const share = state.income ? Math.round((s.amount / state.income) * 100) : 0;
+    return `<tr><td><span class="cat-pill">${iconTile(s.category, 28)}${s.category.label}</span></td><td>${labels[s.category.bucket]}</td><td class="num">${money(s.amount)}</td><td class="num">${share}%</td></tr>`;
+  }).join("");
   return `
-    ${head("The 50/30/20 plan", "A rule of thumb worth keeping: half of take-home pay for needs, a third for wants, a fifth for savings and debt. The white tick on each bar marks where the plan says spending should stop.")}
+    ${head("The 50/30/20 plan", "Half of take-home pay for needs. A third for wants. A fifth for savings and debt. The white tick marks where the plan says spending should stop.")}
+    <section class="cell sankey-cell" aria-label="Where the money flows">
+      <p class="cell-label">Where the money flows</p>
+      <div class="sankey-wrap"></div>
+      <p class="insight">Income on the left. Buckets in the middle. Categories on the right. Ribbon width is money.</p>
+    </section>
     <div class="spread spread-even">
       <section>
         <h2>Take-home pay</h2>
@@ -346,17 +476,25 @@ export function planView() {
         <input id="income-range" type="range" min="1500" max="10000" step="50" value="${state.income}">
         <table class="statement" style="margin-top:18px">
           <caption>What the plan allows each month</caption>
-          <tr><td>Needs — 50%</td><td class="num" id="t-needs"></td></tr>
-          <tr><td>Wants — 30%</td><td class="num" id="t-wants"></td></tr>
-          <tr><td>Savings &amp; debt — 20%</td><td class="num" id="t-savings"></td></tr>
+          <tr><td>Needs, 50%</td><td class="num" id="t-needs"></td></tr>
+          <tr><td>Wants, 30%</td><td class="num" id="t-wants"></td></tr>
+          <tr><td>Savings &amp; debt, 20%</td><td class="num" id="t-savings"></td></tr>
         </table>
-        <p class="muted" style="margin-top:12px">The figure is kept in this browser, and the whole budget re-adds itself around it.</p>
+        <p class="muted" style="margin-top:12px">The figure is kept in this browser. The whole budget re-adds itself around it.</p>
       </section>
       <section>
         <h2>November against the plan</h2>
-        <p class="block-sub">Each bar fills to what was actually spent; the tick is the plan's limit.</p>
+        <p class="block-sub">Each bar fills to what was spent. The tick is the plan limit.</p>
         ${rows}
-        <p class="muted" style="margin-top:14px">Housing is the heavy line in most households. When needs run past half, trim wants first and protect the savings fifth — it is the slice that makes next month easier.</p>
+        <p class="muted" style="margin-top:14px">Housing is the heavy line in most households. When needs pass half, trim wants first. Protect the savings fifth. It makes next month easier.</p>
+      </section>
+      <section>
+        <h2>Every category, by bucket</h2>
+        <p class="block-sub">The same figures the Sankey draws, as a table.</p>
+        <div class="table-scroll"><table class="ledger">
+          <thead><tr><th>Category</th><th>Bucket</th><th class="num">Spent</th><th class="num">Share</th></tr></thead>
+          <tbody>${catRows}</tbody>
+        </table></div>
       </section>
     </div>`;
 }
@@ -380,6 +518,7 @@ export function bindPlan(rerender) {
   input.addEventListener("change", () => { apply(input.value); rerender(); });
   range.addEventListener("input", () => apply(range.value));
   range.addEventListener("change", rerender);
+  fitCharts();
 }
 
 /* ---------------- Entries (expenses) ---------------- */
@@ -403,17 +542,18 @@ export function expensesView() {
         <td class="row-actions"><button class="small" data-save="${e.id}">Save</button><button class="quiet small" data-cancel="1">Cancel</button></td>
       </tr>`;
     }
+    const cat = categoryById(e.category);
     return `<tr>
       <td>${esc(e.name)}</td><td class="date">${fmtDate(e.date)}</td>
-      <td>${categoryById(e.category).label}</td>
+      <td><span class="cat-pill">${iconTile(cat, 24)}${cat.label}</span></td>
       <td class="num">${money(e.amount)}</td>
       <td class="row-actions"><button class="quiet small" data-edit="${e.id}">Edit</button><button class="danger small" data-del="${e.id}">Delete</button></td>
     </tr>`;
   }).join("");
   const totals = spentByCategory().map((s) =>
-    `<tr><td>${s.category.label}</td><td class="num">${money(s.amount)}</td></tr>`).join("");
+    `<tr><td><span class="cat-pill">${iconTile(s.category, 28)}${s.category.label}</span></td><td class="num">${money(s.amount)}</td></tr>`).join("");
   return `
-    ${head("Expense entries", "Every dollar out, written down as it happens. Add a line, correct a mistake, and the month re-adds itself.")}
+    ${head("Expense entries", "Every dollar out, written down as it happens. Add a line or fix a mistake. The month re-adds itself.")}
     <div class="spread spread-wide-right">
       <section>
         <h2>Write a new entry</h2>
@@ -484,7 +624,7 @@ export function bindExpenses(rerender) {
 export function billsView() {
   const rows = [...state.bills].sort((a, b) => a.dueDay - b.dueDay).map((b) => `
     <tr class="${b.paid ? "paid" : ""}">
-      <td><span class="bill-name">${esc(b.name)}</span>${b.paid ? `<span class="stamp">Paid</span>` : dueNote(b)}</td>
+      <td><span class="bill-cell">${billTile(b.name, 32)}<span class="bill-name">${esc(b.name)}</span></span>${b.paid ? `<span class="stamp">Paid</span>` : dueNote(b)}</td>
       <td class="due">Day ${b.dueDay}</td>
       <td class="num">${money(b.amount)}</td>
       <td class="row-actions">
@@ -494,7 +634,7 @@ export function billsView() {
     </tr>`).join("");
   const fixedShare = state.income ? Math.round((billsTotal() / state.income) * 100) : 0;
   return `
-    ${head("Bills & subscriptions", "Every regular payment in one list, in the order it falls due, so nothing lands as a surprise. Paid bills are struck through and stamped.")}
+    ${head("Bills & subscriptions", "Every regular payment in one list, in due order. Paid bills are struck through and stamped.")}
     <div class="spread spread-even">
       <section>
         <h2>The month's bills</h2>
@@ -503,7 +643,7 @@ export function billsView() {
           <tbody>${rows}</tbody>
         </table></div>
         <div class="total-line"><span>Still to pay</span><span class="total-fig">${money(unpaidBillsTotal())}</span></div>
-        <p class="muted" style="margin-top:10px">All bills together come to ${money(billsTotal())} a month — ${fixedShare}% of income before a single grocery is bought.</p>
+        <p class="muted" style="margin-top:10px">All bills together come to ${money(billsTotal())} a month. That is ${fixedShare}% of income, before a single grocery is bought.</p>
       </section>
       <section>
         <h2>Add a bill</h2>
@@ -515,7 +655,7 @@ export function billsView() {
         </div>
         <button id="add-bill">Add bill</button>
         <h3 style="margin-top:26px">A note on subscriptions</h3>
-        <p class="muted">Streaming, the gym, apps — small lines that are easy to forget and hard to notice. If one went unused this month, cancel it and write the money into a savings account instead. The dashboard will show the difference within a month.</p>
+        <p class="muted">Streaming, the gym, apps. Small lines are easy to forget. If one went unused this month, cancel it. Move the money to savings instead. The dashboard shows the difference within a month.</p>
       </section>
     </div>`;
 }
@@ -546,11 +686,12 @@ export function goalsView() {
   const accounts = state.goals.map((g) => {
     const pct = Math.min(100, Math.round((g.saved / g.target) * 100));
     const left = Math.max(0, g.target - g.saved);
+    const mark = goalMark(g.name);
     return `
       <div class="account">
-        <div class="account-head"><span class="account-name">${esc(g.name)}</span><span class="account-fig">${money(g.saved)} of ${money(g.target)}</span></div>
-        ${progressRule(pct)}
-        <p class="progress-note">${left > 0 ? `${pct}% saved — ${money(left)} still to find.` : "Fully saved. This account has reached its figure."}</p>
+        <div class="account-head"><span class="account-name">${goalTile(g.name, 36)}${esc(g.name)}</span><span class="account-fig">${money(g.saved)} of ${money(g.target)}</span></div>
+        ${progressRule(pct, { hueA: mark.a, hueB: mark.b })}
+        <p class="progress-note">${left > 0 ? `${pct}% saved. ${money(left)} still to find.` : "Fully saved. This account has reached its figure."}</p>
         <div class="account-form">
           <div class="field"><label for="add-${g.id}">Add to this account ($)</label><input id="add-${g.id}" type="number" min="0" step="5" placeholder="0" data-goal-input="${g.id}"></div>
           <button class="small" data-goal-add="${g.id}">Add</button>
@@ -563,7 +704,7 @@ export function goalsView() {
   const monthly = Math.max(1, state.income * 0.2);
   const monthsLeft = Math.max(1, Math.ceil((totalTarget - totalSaved) / monthly));
   return `
-    ${head("Savings goals", "Named pots, filled a little at a time. A goal with a name and a figure behaves better than a vague intention to save.")}
+    ${head("Savings goals", "Named pots, filled a little at a time. A named goal behaves better than a vague intention.")}
     <div class="spread spread-even">
       <section>
         <h2>The accounts</h2>
@@ -578,7 +719,7 @@ export function goalsView() {
         <input id="goal-target" type="number" min="0" step="10" placeholder="1000">
         <button id="add-goal">Open account</button>
         <h3 style="margin-top:26px">How long will it take?</h3>
-        <p class="muted">Putting aside ${money(monthly)} a month — the plan's 20% — finishes every open goal in about ${monthsLeft} month${monthsLeft === 1 ? "" : "s"}. Small regular amounts beat occasional large ones, because they survive busy months.</p>
+        <p class="muted">Putting aside ${money(monthly)} a month finishes every open goal in about ${monthsLeft} month${monthsLeft === 1 ? "" : "s"}. Small regular amounts beat occasional large ones. They survive busy months.</p>
       </section>
     </div>`;
 }
@@ -614,12 +755,12 @@ export function debtView() {
   const savedInterest = base.interest - boosted.interest;
   const neverPays = !isFinite(base.months);
   const result = neverPays
-    ? `<p class="debt-result">At ${money(d.payment)} a month the payment does not cover the interest, so the balance never falls. The payment must first beat <span class="figure">${money((d.balance * d.apr) / 100 / 12)}</span> a month — the interest alone — before the debt itself shrinks.</p>`
-    : `<p class="debt-result">Paying <strong>${money(d.payment)}</strong> a month clears the debt in <span class="figure">${base.months} months</span> (${debtFreeDate(base.months)}), with ${money(base.interest)} paid in interest along the way.</p>
-       <p class="debt-result">Adding <strong>${money(d.extra)}</strong> more each month clears it in <span class="figure">${boosted.months} months</span> (${debtFreeDate(boosted.months)}), with ${money(boosted.interest)} of interest.</p>
-       <p class="debt-saved">The extra payment buys freedom <span class="figure">${savedMonths} months</span> sooner and keeps <span class="figure">${money(savedInterest)}</span> out of the bank's hands.</p>`;
+    ? `<p class="debt-result">At ${money(d.payment)} a month the payment does not cover the interest. The balance never falls. The payment must first beat <span class="figure">${money((d.balance * d.apr) / 100 / 12)}</span> a month. That is the interest alone.</p>`
+    : `<p class="debt-result">Paying <strong>${money(d.payment)}</strong> a month clears the debt in <span class="figure">${base.months} months</span> (${debtFreeDate(base.months)}). Interest along the way: ${money(base.interest)}.</p>
+       <p class="debt-result">Adding <strong>${money(d.extra)}</strong> more each month clears it in <span class="figure">${boosted.months} months</span> (${debtFreeDate(boosted.months)}). Interest: ${money(boosted.interest)}.</p>
+       <p class="debt-saved">The extra payment buys freedom <span class="figure">${savedMonths} months</span> sooner. It keeps <span class="figure">${money(savedInterest)}</span> out of the bank's hands.</p>`;
   return `
-    ${head("Debt payoff", "What an extra payment is really worth: fewer months in debt, and less of the household's money handed to the bank as interest.")}
+    ${head("Debt payoff", "What an extra payment is worth. Fewer months in debt. Less money handed to the bank as interest.")}
     <div class="spread spread-even">
       <section>
         <h2>The debt as it stands</h2>
