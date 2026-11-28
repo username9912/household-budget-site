@@ -554,6 +554,8 @@ function sankeyFlows() {
   const buckets = spentByBucket();
   const byCat = spentByCategory();
   const stillYours = Math.max(0, state.income - totalSpent());
+  const unpaid = unpaidBillsTotal();
+  const safe = Math.max(0, stillYours - unpaid);
   const defs = [
     { id: "needs", label: "Needs", hueA: "#818CF8", hueB: "#6366F1" },
     { id: "wants", label: "Wants", hueA: "#F472B6", hueB: "#EC4899" },
@@ -566,7 +568,16 @@ function sankeyFlows() {
       .filter((s) => s.category.bucket === d.id)
       .map((s) => ({ label: s.category.label, amount: s.amount, hueA: s.category.hueA, hueB: s.category.hueB })),
   }));
-  flows.push({ id: "yours", label: "Still yours", amount: stillYours, hueA: "#FFC24B", hueB: "#F59E0B", children: [] });
+  // What is left flows to its two claims: bills still due in the
+  // spent coral, then the safe remainder in the Still yours amber.
+  // When bills eat everything left, Still yours stays a single
+  // endpoint. No child is ever negative.
+  const yoursChildren = [];
+  if (safe > 0) {
+    if (unpaid > 0) yoursChildren.push({ label: "Bills still due", amount: unpaid, hueA: "#FF7A59", hueB: "#E85D3F" });
+    yoursChildren.push({ label: "Safe to spend", amount: safe, hueA: "#FFC24B", hueB: "#F59E0B" });
+  }
+  flows.push({ id: "yours", label: "Still yours", amount: stillYours, hueA: "#FFC24B", hueB: "#F59E0B", children: yoursChildren });
   return flows;
 }
 
@@ -600,12 +611,16 @@ export function planView() {
     const share = state.income ? Math.round((s.amount / state.income) * 100) : 0;
     return `<tr><td><span class="cat-pill">${iconTile(s.category, 28)}${s.category.label}</span></td><td>${labels[s.category.bucket]}</td><td class="num">${money(s.amount)}</td><td class="num">${share}%</td></tr>`;
   }).join("");
+  const housingAmt = (spentByCategory().find((s) => s.category.id === "housing") || { amount: 0 }).amount;
+  const pctOf = (amt) => (state.income ? Math.round((amt / state.income) * 100) : 0);
+  const needsPct = pctOf(buckets.needs);
+  const sankeyInsight = `Housing takes <span class="fig">${pctOf(housingAmt)}%</span> of income, Needs <span class="fig">${needsPct}%</span> ${needsPct <= 50 ? "inside" : "past"} the 50% line, Wants <span class="fig">${pctOf(buckets.wants)}%</span>.`;
   return `
     ${head("The 50/30/20 plan", "Half of take-home pay for needs. A third for wants. A fifth for savings and debt. The white tick marks where the plan says spending should stop.")}
     <section class="cell sankey-cell" aria-label="Where the money flows">
       <p class="cell-label">Where the money flows</p>
       <div class="sankey-wrap"></div>
-      <p class="insight">Income on the left. Buckets in the middle. Categories on the right. Ribbon width is money.</p>
+      <p class="insight">${sankeyInsight}</p>
     </section>
     <div class="spread spread-even">
       <section>

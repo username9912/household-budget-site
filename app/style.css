@@ -181,6 +181,7 @@ main#app {
   border-radius: var(--radius);
   box-shadow: var(--card-shadow);
   padding: 22px;
+  min-width: 0;
   transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
 }
 
@@ -947,6 +948,17 @@ button.danger {
 }
 .sankey:focus-within path { opacity: 0.15; }
 .sankey path:focus-visible { opacity: 0.9; outline: none; }
+
+/* Sankey labels carry a dark halo so the words stay readable where
+   a ribbon passes behind them. Leader lines tie a shifted label
+   back to its node. */
+.sankey text {
+  paint-order: stroke;
+  stroke: rgba(10, 14, 22, 0.9);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+}
+.sankey .leader { stroke: rgba(255, 255, 255, 0.38); stroke-width: 1; fill: none; }
 
 /* One tooltip for every chart, in the same glass and gradient system
    as the cards: a dark glass panel with an ember hairline on top. */
