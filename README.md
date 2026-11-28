@@ -1,8 +1,8 @@
 # HearthLedger — Household Budget Site
 
 ![make.fun bounty](https://make.fun/badge/best-household-budget-site-20261126-1457.svg)
-![rank](https://make.fun/badge/best-household-budget-site-20261126-1457/username9912/pilot-household-budget/rank.svg)
-![reward](https://make.fun/badge/best-household-budget-site-20261126-1457/username9912/pilot-household-budget/reward.svg)
+![rank](https://make.fun/badge/best-household-budget-site-20261126-1457/username9912/household-budget-site/rank.svg)
+![reward](https://make.fun/badge/best-household-budget-site-20261126-1457/username9912/household-budget-site/reward.svg)
 
 An entry in the make.fun bounty [Make the best household budget site](https://make.fun/bounty/best-household-budget-site-20261126-1457).
 
