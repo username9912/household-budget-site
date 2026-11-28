@@ -299,72 +299,97 @@ export function sparkline(values, hueA, hueB, width = 132, height = 38) {
 
 // Income flowing into the three plan buckets plus what is still yours,
 // then into each category and into the two claims on what is left.
-// Ribbon width is money. Ribbons carry the solid hue of their target
-// at 0.55 opacity, so a flow keeps one colour from node to node and
-// stays traceable in a still screenshot. Labels sit beside their
-// nodes with a dark halo, spread to a minimum spacing, with a thin
-// leader line back to the node when a label had to move. Drawn at
-// the width of its container, taller on a phone, so the same labels
-// stay readable at every width.
+// Ribbon width is money, and the flows balance: every dollar of
+// income lands somewhere on the right. Each ribbon gradients along
+// its flow from a light tint of its target hue into the target hue
+// itself, so a stream keeps one colour family from node to node and
+// stays traceable in a still screenshot. Amounts sit beside their
+// nodes in dedicated label columns, spread to a minimum spacing,
+// with a thin leader line back to the node when a label had to move.
+// Drawn at the width of its container, taller on a phone, so the
+// same labels stay readable at every width.
+
+// Mix a hex colour toward white by f (0 to 1). Used for the light
+// end of each ribbon gradient.
+function tint(hex, f) {
+  const n = parseInt(String(hex).replace("#", ""), 16);
+  const r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+  const mix = (c) => Math.round(c + (255 - c) * f);
+  return `rgb(${mix(r)},${mix(g)},${mix(b)})`;
+}
+
 export function sankey(income, flows, width = 640) {
   const narrow = width < 560;
-  const height = width >= 700 ? 480 : width >= 480 ? 470 : 520;
-  const nodeW = narrow ? 10 : 14;
-  const labelReserve = narrow ? 118 : 212;
-  const colX = [8, 0, Math.max(120, width - labelReserve - nodeW)];
-  colX[1] = Math.round(colX[0] + (colX[2] - colX[0]) * 0.52);
-  const topPad = narrow ? 62 : 54;
-  const bottomPad = 12;
+  const height = width >= 700 ? 500 : width >= 480 ? 490 : 540;
+  const nodeW = narrow ? 14 : 17;
+  const labelReserve = narrow ? 126 : 224;
+  const colX = [10, 0, Math.max(140, width - labelReserve - nodeW)];
+  colX[1] = Math.round(colX[0] + (colX[2] - colX[0]) * 0.48);
+  const topPad = narrow ? 58 : 50;
+  const bottomPad = 14;
   const usable = height - topPad - bottomPad;
   const flowSum = flows.reduce((sum, f) => sum + Math.max(0, f.amount || 0), 0);
   const total = Math.max(income, flowSum, 1);
   const pctOfIncome = (amount) => (income ? Math.round((amount / income) * 100) : 0);
 
   // Lay out the middle column (buckets + still yours). The gap holds
-  // each bucket label above its node, clear of the ribbons.
-  const gap = narrow ? 38 : 36;
+  // each bucket label just above its node, clear of the ribbons.
+  const gap = narrow ? 34 : 30;
   const midTotalH = usable - gap * Math.max(0, flows.length - 1);
   let my = topPad;
   const mids = flows.map((f) => {
-    const h = Math.max(8, ((f.amount || 0) / total) * midTotalH);
+    const h = Math.max(10, ((f.amount || 0) / total) * midTotalH);
     const node = { ...f, y0: my, y1: my + h };
     my += h + gap;
     return node;
   });
 
   // Lay out the right column (categories and claims), grouped by
-  // bucket. A minimum node height keeps the smallest flows visible.
+  // bucket. A minimum node height keeps the smallest flows visible
+  // as ribbons, not hairlines.
   const cats = [];
   let cy = topPad;
-  const catGap = 10;
+  const catGap = 12;
   const liveChildren = (f) => (f.children || []).filter((c) => (c.amount || 0) > 0);
   const catCount = flows.reduce((n, f) => n + liveChildren(f).length, 0);
   const catTotalH = usable - catGap * Math.max(0, catCount - 1);
   for (const f of mids) {
     for (const c of liveChildren(f)) {
-      const h = Math.max(6, ((c.amount || 0) / total) * catTotalH);
+      const h = Math.max(8, ((c.amount || 0) / total) * catTotalH);
       cats.push({ ...c, parent: f, y0: cy, y1: cy + h });
       cy += h + catGap;
     }
   }
 
+  const defs = [];
+  const ribbonGrad = (hueA, hueB) => {
+    const id = nextId("sg");
+    defs.push(`<linearGradient id="${id}" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="${tint(hueA, 0.42)}"></stop><stop offset="0.55" stop-color="${hueA}"></stop><stop offset="1" stop-color="${hueB || hueA}"></stop></linearGradient>`);
+    return `url(#${id})`;
+  };
+  const nodeGrad = (hueA, hueB) => {
+    const id = nextId("sn");
+    defs.push(`<linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${hueA}"></stop><stop offset="1" stop-color="${hueB || hueA}"></stop></linearGradient>`);
+    return `url(#${id})`;
+  };
+
   const ribbon = (x0, y0a, y0b, x1, y1a, y1b, fill, tip) => {
     if (y0b - y0a <= 0 || y1b - y1a <= 0) return "";
-    const dx = (x1 - x0) * 0.45;
+    const dx = (x1 - x0) * 0.52;
     const tipAttrs = tip ? ` tabindex="0" data-tip="${attr(tip)}" aria-label="${attr(tip.replace(/\|/g, ", "))}"` : "";
-    return `<path d="M${x0},${y0a.toFixed(1)} C${(x0 + dx).toFixed(1)},${y0a.toFixed(1)} ${(x1 - dx).toFixed(1)},${y1a.toFixed(1)} ${x1},${y1a.toFixed(1)} L${x1},${y1b.toFixed(1)} C${(x1 - dx).toFixed(1)},${y1b.toFixed(1)} ${(x0 + dx).toFixed(1)},${y0b.toFixed(1)} ${x0},${y0b.toFixed(1)} Z" fill="${fill}" opacity="0.55"${tipAttrs}></path>`;
+    return `<path d="M${x0},${y0a.toFixed(1)} C${(x0 + dx).toFixed(1)},${y0a.toFixed(1)} ${(x1 - dx).toFixed(1)},${y1a.toFixed(1)} ${x1},${y1a.toFixed(1)} L${x1},${y1b.toFixed(1)} C${(x1 - dx).toFixed(1)},${y1b.toFixed(1)} ${(x0 + dx).toFixed(1)},${y0b.toFixed(1)} ${x0},${y0b.toFixed(1)} Z" fill="${fill}" opacity="0.82"${tipAttrs}></path>`;
   };
 
   const ribbons = [];
 
   // Income node spans the full usable height. Each ribbon carries
-  // the solid hue of the bucket it flows into.
+  // the gradient of the bucket it flows into.
   const inY0 = topPad, inY1 = topPad + usable;
   let srcCursor = inY0;
   for (const f of mids) {
     const h = ((f.amount || 0) / total) * usable;
     const tip = `Income to ${f.label}|${money(f.amount)} · ${pctOfIncome(f.amount)}% of income`;
-    ribbons.push(ribbon(colX[0] + nodeW, srcCursor, srcCursor + h, colX[1], f.y0, f.y1, f.hueA, tip));
+    ribbons.push(ribbon(colX[0] + nodeW, srcCursor, srcCursor + h, colX[1], f.y0, f.y1, ribbonGrad(f.hueA, f.hueB), tip));
     srcCursor += h;
   }
   for (const f of mids) {
@@ -373,14 +398,14 @@ export function sankey(income, flows, width = 640) {
     for (const c of cats.filter((k) => k.parent === f)) {
       const h = f.amount ? ((c.amount || 0) / f.amount) * fH : 0;
       const tip = `${f.label} to ${c.label}|${money(c.amount)} · ${f.amount ? Math.round(((c.amount || 0) / f.amount) * 100) : 0}% of ${f.label}`;
-      ribbons.push(ribbon(colX[1] + nodeW, cCursor, cCursor + h, colX[2], c.y0, c.y1, c.hueA, tip));
+      ribbons.push(ribbon(colX[1] + nodeW, cCursor, cCursor + h, colX[2], c.y0, c.y1, ribbonGrad(c.hueA, c.hueB), tip));
       cCursor += h;
     }
   }
 
-  const nodeRect = (x, y0, y1, fill, tip) => {
+  const nodeRect = (x, y0, y1, hueA, hueB, tip) => {
     const tipAttrs = tip ? ` tabindex="0" data-tip="${attr(tip)}" aria-label="${attr(tip.replace(/\|/g, ", "))}"` : "";
-    return `<rect x="${x}" y="${y0.toFixed(1)}" width="${nodeW}" height="${(y1 - y0).toFixed(1)}" rx="4" fill="${fill}"${tipAttrs}></rect>`;
+    return `<rect x="${x}" y="${y0.toFixed(1)}" width="${nodeW}" height="${(y1 - y0).toFixed(1)}" rx="5" fill="${nodeGrad(hueA, hueB)}" stroke="rgba(255,255,255,0.22)" stroke-width="1"${tipAttrs}></rect>`;
   };
 
   // Spread label centres to a minimum spacing so no two labels
@@ -405,44 +430,44 @@ export function sankey(income, flows, width = 640) {
     `<line class="leader" x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}"></line>`;
 
   const labels = [];
-  labels.push(`<text x="${colX[0]}" y="22" font-size="12" font-weight="700" fill="#EEF1F8">Income ${moneyShort(income)}</text>`);
+  labels.push(`<text x="${colX[0]}" y="24" font-size="12.5" font-weight="700" fill="#EEF1F8">Income ${moneyShort(income)}</text>`);
 
-  // Middle labels: bucket, amount and percent of income, above the
-  // node. On a phone the same words wrap to two lines.
-  const midLabelH = narrow ? 26 : 14;
-  const midDesired = mids.map((f) => f.y0 - 7 - midLabelH / 2);
-  const midCenters = spread(midDesired, narrow ? 34 : 24, narrow ? 44 : 34, height - bottomPad - midLabelH / 2);
+  // Middle labels: bucket, amount and percent of income, anchored
+  // just above the node. On a phone the same words wrap to two lines.
+  const midDesired = mids.map((f) => f.y0 - 10);
+  const midCenters = spread(midDesired, narrow ? 32 : 20, narrow ? 40 : 32, height - bottomPad - 6);
   mids.forEach((f, i) => {
     const center = midCenters[i];
     const midY = (f.y0 + f.y1) / 2;
     if (Math.abs(center - midDesired[i]) > 5) {
-      labels.push(leader(colX[1] + nodeW, midY, colX[1], center));
+      labels.push(leader(colX[1] + nodeW / 2, f.y0, colX[1] + nodeW / 2, center + 4));
     }
     if (narrow) {
-      labels.push(`<text x="${colX[1]}" y="${(center - 1).toFixed(1)}" font-size="11" font-weight="700" fill="#EEF1F8">${f.label}</text>`);
-      labels.push(`<text x="${colX[1]}" y="${(center + 13).toFixed(1)}" font-size="10.5" fill="#9AA3B8">${moneyShort(f.amount)} · ${pctOfIncome(f.amount)}%</text>`);
+      labels.push(`<text x="${colX[1]}" y="${(center - 2).toFixed(1)}" font-size="11.5" font-weight="700" fill="#EEF1F8">${f.label}</text>`);
+      labels.push(`<text x="${colX[1]}" y="${(center + 12).toFixed(1)}" font-size="10.5" fill="#9AA3B8">${moneyShort(f.amount)} · ${pctOfIncome(f.amount)}%</text>`);
     } else {
-      labels.push(`<text x="${colX[1]}" y="${(center + 4).toFixed(1)}" font-size="12" font-weight="700" fill="#EEF1F8">${f.label} <tspan fill="#9AA3B8" font-weight="400">${moneyShort(f.amount)} · ${pctOfIncome(f.amount)}%</tspan></text>`);
+      labels.push(`<text x="${colX[1]}" y="${(center + 4).toFixed(1)}" font-size="12.5" font-weight="700" fill="#EEF1F8">${f.label} <tspan fill="#9AA3B8" font-weight="400">${moneyShort(f.amount)} · ${pctOfIncome(f.amount)}%</tspan></text>`);
     }
   });
 
-  // Right labels: category, amount and percent of income, in the
-  // reserved column beside the nodes. On a phone the same words
-  // wrap to two lines so nothing is clipped.
+  // Right labels: colour dot, category, amount and percent of
+  // income, in the reserved column beside the nodes. On a phone
+  // the same words wrap to two lines so nothing is clipped.
   const rightDesired = cats.map((c) => (c.y0 + c.y1) / 2);
-  const rightCenters = spread(rightDesired, narrow ? 32 : 22, topPad + 8, height - bottomPad - 8);
+  const rightCenters = spread(rightDesired, narrow ? 32 : 21, topPad + 8, height - bottomPad - 8);
   cats.forEach((c, i) => {
     const center = rightCenters[i];
     const midY = (c.y0 + c.y1) / 2;
-    const lx = colX[2] + nodeW + 8;
+    const lx = colX[2] + nodeW + 9;
     if (Math.abs(center - midY) > 5) {
-      labels.push(leader(colX[2] + nodeW, midY, lx - 3, center));
+      labels.push(leader(colX[2] + nodeW, midY, lx - 4, center));
     }
+    labels.push(`<circle cx="${(lx + 3.5).toFixed(1)}" cy="${center.toFixed(1)}" r="3.5" fill="${c.hueA}"></circle>`);
     if (narrow) {
-      labels.push(`<text x="${lx}" y="${(center - 1).toFixed(1)}" font-size="11" font-weight="600" fill="#C7CEDD">${c.label}</text>`);
-      labels.push(`<text x="${lx}" y="${(center + 13).toFixed(1)}" font-size="10.5" fill="#9AA3B8">${moneyShort(c.amount)} · ${pctOfIncome(c.amount)}%</text>`);
+      labels.push(`<text x="${lx + 12}" y="${(center - 2).toFixed(1)}" font-size="11.5" font-weight="600" fill="#C7CEDD">${c.label}</text>`);
+      labels.push(`<text x="${lx + 12}" y="${(center + 12).toFixed(1)}" font-size="10.5" fill="#9AA3B8">${moneyShort(c.amount)} · ${pctOfIncome(c.amount)}%</text>`);
     } else {
-      labels.push(`<text x="${lx}" y="${(center + 4).toFixed(1)}" font-size="11.5" fill="#C7CEDD">${c.label} ${moneyShort(c.amount)} · ${pctOfIncome(c.amount)}%</text>`);
+      labels.push(`<text x="${lx + 12}" y="${(center + 4).toFixed(1)}" font-size="12" fill="#C7CEDD">${c.label} ${moneyShort(c.amount)} · ${pctOfIncome(c.amount)}%</text>`);
     }
   });
 
@@ -453,11 +478,18 @@ export function sankey(income, flows, width = 640) {
     : "";
   const aria = attr(`Cash flow: ${moneyShort(income)} of income flowing into ${flows.map((f) => `${f.label} ${moneyShort(f.amount)}`).join(", ")}.${yoursPart}`);
 
+  // Build the node rects before joining defs, so every node
+  // gradient they register lands inside the defs block.
+  const incomeNode = nodeRect(colX[0], inY0, inY1, "#60A5FA", "#3B82F6", `Income|${money(income)} · November take-home pay`);
+  const midNodes = mids.map((f) => nodeRect(colX[1], f.y0, f.y1, f.hueA, f.hueB, `${f.label}|${money(f.amount)} · ${pctOfIncome(f.amount)}% of income`)).join("");
+  const catNodes = cats.map((c) => nodeRect(colX[2], c.y0, c.y1, c.hueA, c.hueB, `${c.label}|${money(c.amount)} · ${pctOfIncome(c.amount)}% of income`)).join("");
+
   return `<svg class="sankey" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" role="img" aria-label="${aria}">
+    <defs>${defs.join("")}</defs>
     ${ribbons.join("")}
-    ${nodeRect(colX[0], inY0, inY1, "#60A5FA", `Income|${money(income)} · November take-home pay`)}
-    ${mids.map((f) => nodeRect(colX[1], f.y0, f.y1, f.hueA, `${f.label}|${money(f.amount)} · ${pctOfIncome(f.amount)}% of income`)).join("")}
-    ${cats.map((c) => nodeRect(colX[2], c.y0, c.y1, c.hueA, `${c.label}|${money(c.amount)} · ${pctOfIncome(c.amount)}% of income`)).join("")}
+    ${incomeNode}
+    ${midNodes}
+    ${catNodes}
     ${labels.join("")}
   </svg>`;
 }
