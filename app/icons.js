@@ -37,6 +37,17 @@ const PATHS = {
   triUp: '<path d="M12 6.5 18 17H6L12 6.5Z" fill="currentColor" stroke="none"/>',
   triDown: '<path d="M12 17.5 6 7h12L12 17.5Z" fill="currentColor" stroke="none"/>',
   arrowRight: '<path d="M4.5 12h15M14.5 6.5 20 12l-5.5 5.5"/>',
+  calendar: '<rect x="3.5" y="5" width="17" height="16" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="M7.5 14h3M7.5 17.5h3M13.5 14h3"/>',
+  chevronDown: '<path d="m6 9.5 6 6 6-6"/>',
+  chevronUp: '<path d="m6 14.5 6-6 6 6"/>',
+  chevronLeft: '<path d="m14.5 6-6 6 6 6"/>',
+  chevronRight: '<path d="m9.5 6 6 6-6 6"/>',
+  minus: '<path d="M5 12h14"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  x: '<path d="M6 6l12 12M18 6 6 18"/>',
+  trash: '<path d="M4.5 6.5h15M9.5 6V4.8A1.3 1.3 0 0 1 10.8 3.5h2.4a1.3 1.3 0 0 1 1.3 1.3V6"/><path d="M6.5 6.5 7.4 19a2 2 0 0 0 2 1.9h5.2a2 2 0 0 0 2-1.9l.9-12.5"/><path d="M10 10.5v6M14 10.5v6"/>',
+  undo: '<path d="M8.5 6 4.5 10l4 4"/><path d="M4.5 10H14a5.5 5.5 0 0 1 0 11h-3"/>',
+  alert: '<path d="M12 4 2.8 20h18.4L12 4Z"/><path d="M12 10v4.5M12 17.4h.01"/>',
 };
 
 export function icon(name, size = 20) {

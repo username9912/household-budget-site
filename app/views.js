@@ -15,6 +15,7 @@ import {
 } from "./store.js";
 import { categoryBars, monthChart, progressRule, verdictBar, paceGraph, goalRing, sparkline, sankey } from "./charts.js";
 import { icon, iconTile, billTile, goalTile, goalMark } from "./icons.js";
+import { numField, dateField, selectField, enhanceControls, confirmDialog, toast, fieldError } from "./controls.js";
 
 // The dashboard's present day: the seed figures run to late November 2026.
 const TODAY = 28;
@@ -611,7 +612,7 @@ export function planView() {
         <h2>Take-home pay</h2>
         <p class="block-sub">Every page works from this figure.</p>
         <label for="income-input">Monthly income after tax ($)</label>
-        <input id="income-input" type="number" min="0" step="10" value="${state.income}">
+        ${numField(`id="income-input" type="number" min="0" step="10" value="${state.income}"`)}
         <label for="income-range">Or slide to try another income</label>
         <input id="income-range" type="range" min="1500" max="10000" step="50" value="${state.income}">
         <table class="statement" style="margin-top:18px">
@@ -659,6 +660,7 @@ export function bindPlan(rerender) {
   range.addEventListener("input", () => apply(range.value));
   range.addEventListener("change", rerender);
   fitCharts();
+  enhanceControls();
 }
 
 /* ---------------- Entries (expenses) ---------------- */
@@ -667,8 +669,7 @@ let expenseFilter = "all";
 let editingId = null;
 
 export function expensesView() {
-  const options = CATEGORIES.map((c) =>
-    `<option value="${c.id}" ${expenseFilter === c.id ? "selected" : ""}>${c.label}</option>`).join("");
+  const catOptions = CATEGORIES.map((c) => ({ value: c.id, label: c.label, category: c }));
   const list = state.expenses
     .filter((e) => expenseFilter === "all" || e.category === expenseFilter)
     .sort((a, b) => b.date.localeCompare(a.date));
@@ -676,9 +677,9 @@ export function expensesView() {
     if (e.id === editingId) {
       return `<tr>
         <td><input id="edit-name" value="${esc(e.name)}" aria-label="Entry name"></td>
-        <td><input id="edit-date" type="date" value="${e.date}" aria-label="Entry date"></td>
-        <td><select id="edit-cat" aria-label="Entry category">${CATEGORIES.map((c) => `<option value="${c.id}" ${c.id === e.category ? "selected" : ""}>${c.label}</option>`).join("")}</select></td>
-        <td class="num"><input id="edit-amount" type="number" min="0" step="0.01" value="${e.amount}" aria-label="Entry amount"></td>
+        <td>${dateField("edit-date", e.date, "Entry date")}</td>
+        <td>${selectField("edit-cat", catOptions, e.category, "Entry category")}</td>
+        <td class="num">${numField(`id="edit-amount" type="number" min="0" step="0.01" value="${e.amount}" aria-label="Entry amount"`)}</td>
         <td class="row-actions"><button class="small" data-save="${e.id}">Save</button><button class="quiet small" data-cancel="1">Cancel</button></td>
       </tr>`;
     }
@@ -700,11 +701,11 @@ export function expensesView() {
         <label for="new-name">What was it?</label>
         <input id="new-name" placeholder="e.g. Weekly groceries">
         <div class="form-row">
-          <div class="field"><label for="new-amount">Amount ($)</label><input id="new-amount" type="number" min="0" step="0.01" placeholder="0.00"></div>
-          <div class="field"><label for="new-date">Date</label><input id="new-date" type="date" value="2026-11-28"></div>
+          <div class="field"><label for="new-amount">Amount ($)</label>${numField(`id="new-amount" type="number" min="0" step="0.01" placeholder="0.00"`)}</div>
+          <div class="field"><label for="new-date">Date</label>${dateField("new-date", "2026-11-28", "Entry date")}</div>
         </div>
         <label for="new-cat">Category</label>
-        <select id="new-cat">${CATEGORIES.map((c) => `<option value="${c.id}">${c.label}</option>`).join("")}</select>
+        ${selectField("new-cat", catOptions, catOptions[0].value, "Entry category")}
         <button id="add-expense">Add entry</button>
         <h3 style="margin-top:26px">Totals by category</h3>
         <div class="table-scroll"><table class="ledger"><tbody>${totals}</tbody></table></div>
@@ -713,7 +714,7 @@ export function expensesView() {
       <section>
         <h2>November entries</h2>
         <label for="filter">Show category</label>
-        <select id="filter"><option value="all" ${expenseFilter === "all" ? "selected" : ""}>All categories</option>${options}</select>
+        ${selectField("filter", [{ value: "all", label: "All categories" }, ...catOptions], expenseFilter, "Show category")}
         <div class="table-scroll"><table class="ledger" style="margin-top:12px">
           <thead><tr><th>Entry</th><th>Date</th><th>Category</th><th class="num">Amount</th><th></th></tr></thead>
           <tbody>${rows || `<tr><td colspan="5"><span class="empty-note">No entries under this heading yet. Write the first one on the left.</span></td></tr>`}</tbody>
@@ -724,22 +725,38 @@ export function expensesView() {
 
 export function bindExpenses(rerender) {
   document.getElementById("add-expense").addEventListener("click", () => {
-    const name = document.getElementById("new-name").value.trim();
-    const amount = Number(document.getElementById("new-amount").value);
-    if (!name || !(amount > 0)) return;
+    const nameEl = document.getElementById("new-name");
+    const amountEl = document.getElementById("new-amount");
+    const name = nameEl.value.trim();
+    const amount = Number(amountEl.value);
+    if (!name) { fieldError(nameEl, "Write what it was first."); return; }
+    if (!(amount > 0)) { fieldError(amountEl, "Enter an amount above zero."); return; }
     state.expenses.push({
       id: nextId("e"), name, amount,
       category: document.getElementById("new-cat").value,
       date: document.getElementById("new-date").value || "2026-11-28",
     });
     save(); rerender();
+    toast("Entry added. The month re-adds itself.");
   });
   document.getElementById("filter").addEventListener("change", (ev) => {
     expenseFilter = ev.target.value; rerender();
   });
-  document.querySelectorAll("[data-del]").forEach((btn) => btn.addEventListener("click", () => {
-    state.expenses = state.expenses.filter((e) => e.id !== btn.dataset.del);
+  document.querySelectorAll("[data-del]").forEach((btn) => btn.addEventListener("click", async () => {
+    const idx = state.expenses.findIndex((e) => e.id === btn.dataset.del);
+    if (idx < 0) return;
+    const entry = state.expenses[idx];
+    const ok = await confirmDialog({
+      title: "Delete this entry?",
+      body: `<p><strong>${esc(entry.name)}</strong> · ${money(entry.amount)} · ${fmtDate(entry.date)}.</p><p>It leaves the month at once. You can undo right after.</p>`,
+    });
+    if (!ok) return;
+    state.expenses.splice(idx, 1);
     save(); rerender();
+    toast("Entry deleted.", {
+      actionLabel: "Undo",
+      onAction: () => { state.expenses.splice(idx, 0, entry); save(); rerender(); toast("Entry restored."); },
+    });
   }));
   document.querySelectorAll("[data-edit]").forEach((btn) => btn.addEventListener("click", () => {
     editingId = btn.dataset.edit; rerender();
@@ -756,7 +773,9 @@ export function bindExpenses(rerender) {
       entry.amount = Math.max(0, Number(document.getElementById("edit-amount").value) || 0);
     }
     editingId = null; save(); rerender();
+    toast("Entry saved.");
   }));
+  enhanceControls();
 }
 
 /* ---------------- Bills ---------------- */
@@ -790,8 +809,8 @@ export function billsView() {
         <label for="bill-name">Name</label>
         <input id="bill-name" placeholder="e.g. Car insurance">
         <div class="form-row">
-          <div class="field"><label for="bill-amount">Amount ($)</label><input id="bill-amount" type="number" min="0" step="0.01"></div>
-          <div class="field"><label for="bill-day">Due day of month</label><input id="bill-day" type="number" min="1" max="31" value="15"></div>
+          <div class="field"><label for="bill-amount">Amount ($)</label>${numField(`id="bill-amount" type="number" min="0" step="0.01"`)}</div>
+          <div class="field"><label for="bill-day">Due day of month</label>${numField(`id="bill-day" type="number" min="1" max="31" value="15"`)}</div>
         </div>
         <button id="add-bill">Add bill</button>
         <h3 style="margin-top:26px">A note on subscriptions</h3>
@@ -802,22 +821,39 @@ export function billsView() {
 
 export function bindBills(rerender) {
   document.getElementById("add-bill").addEventListener("click", () => {
-    const name = document.getElementById("bill-name").value.trim();
-    const amount = Number(document.getElementById("bill-amount").value);
+    const nameEl = document.getElementById("bill-name");
+    const amountEl = document.getElementById("bill-amount");
+    const name = nameEl.value.trim();
+    const amount = Number(amountEl.value);
     const dueDay = Math.min(31, Math.max(1, Number(document.getElementById("bill-day").value) || 1));
-    if (!name || !(amount > 0)) return;
+    if (!name) { fieldError(nameEl, "Give the bill a name first."); return; }
+    if (!(amount > 0)) { fieldError(amountEl, "Enter an amount above zero."); return; }
     state.bills.push({ id: nextId("b"), name, amount, dueDay, paid: false });
     save(); rerender();
+    toast("Bill added to the month.");
   });
   document.querySelectorAll("[data-toggle]").forEach((btn) => btn.addEventListener("click", () => {
     const bill = state.bills.find((b) => b.id === btn.dataset.toggle);
     if (bill) bill.paid = !bill.paid;
     save(); rerender();
   }));
-  document.querySelectorAll("[data-delbill]").forEach((btn) => btn.addEventListener("click", () => {
-    state.bills = state.bills.filter((b) => b.id !== btn.dataset.delbill);
+  document.querySelectorAll("[data-delbill]").forEach((btn) => btn.addEventListener("click", async () => {
+    const idx = state.bills.findIndex((b) => b.id === btn.dataset.delbill);
+    if (idx < 0) return;
+    const bill = state.bills[idx];
+    const ok = await confirmDialog({
+      title: "Delete this bill?",
+      body: `<p><strong>${esc(bill.name)}</strong> · ${money(bill.amount)} · due day ${bill.dueDay}.</p><p>It leaves the list at once. You can undo right after.</p>`,
+    });
+    if (!ok) return;
+    state.bills.splice(idx, 1);
     save(); rerender();
+    toast("Bill deleted.", {
+      actionLabel: "Undo",
+      onAction: () => { state.bills.splice(idx, 0, bill); save(); rerender(); toast("Bill restored."); },
+    });
   }));
+  enhanceControls();
 }
 
 /* ---------------- Savings goals ---------------- */
@@ -833,7 +869,7 @@ export function goalsView() {
         ${progressRule(pct, { hueA: mark.a, hueB: mark.b })}
         <p class="progress-note">${left > 0 ? `${pct}% saved. ${money(left)} still to find.` : "Fully saved. This account has reached its figure."}</p>
         <div class="account-form">
-          <div class="field"><label for="add-${g.id}">Add to this account ($)</label><input id="add-${g.id}" type="number" min="0" step="5" placeholder="0" data-goal-input="${g.id}"></div>
+          <div class="field"><label for="add-${g.id}">Add to this account ($)</label>${numField(`id="add-${g.id}" type="number" min="0" step="5" placeholder="0" data-goal-input="${g.id}"`)}</div>
           <button class="small" data-goal-add="${g.id}">Add</button>
           <button class="danger small" data-goal-del="${g.id}">Delete</button>
         </div>
@@ -856,7 +892,7 @@ export function goalsView() {
         <label for="goal-name">What is it for?</label>
         <input id="goal-name" placeholder="e.g. School fees next term">
         <label for="goal-target">Target amount ($)</label>
-        <input id="goal-target" type="number" min="0" step="10" placeholder="1000">
+        ${numField(`id="goal-target" type="number" min="0" step="10" placeholder="1000"`)}
         <button id="add-goal">Open account</button>
         <h3 style="margin-top:26px">How long will it take?</h3>
         <p class="muted">Putting aside ${money(monthly)} a month finishes every open goal in about ${monthsLeft} month${monthsLeft === 1 ? "" : "s"}. Small regular amounts beat occasional large ones. They survive busy months.</p>
@@ -866,23 +902,43 @@ export function goalsView() {
 
 export function bindGoals(rerender) {
   document.getElementById("add-goal").addEventListener("click", () => {
-    const name = document.getElementById("goal-name").value.trim();
-    const target = Number(document.getElementById("goal-target").value);
-    if (!name || !(target > 0)) return;
+    const nameEl = document.getElementById("goal-name");
+    const targetEl = document.getElementById("goal-target");
+    const name = nameEl.value.trim();
+    const target = Number(targetEl.value);
+    if (!name) { fieldError(nameEl, "Name the goal first."); return; }
+    if (!(target > 0)) { fieldError(targetEl, "Enter a target above zero."); return; }
     state.goals.push({ id: nextId("g"), name, target, saved: 0 });
     save(); rerender();
+    toast("Account opened. The pot starts empty.");
   });
   document.querySelectorAll("[data-goal-add]").forEach((btn) => btn.addEventListener("click", () => {
     const goal = state.goals.find((g) => g.id === btn.dataset.goalAdd);
     const input = document.querySelector(`[data-goal-input="${btn.dataset.goalAdd}"]`);
     const amount = Number(input.value);
-    if (goal && amount > 0) goal.saved = Math.min(goal.target, goal.saved + amount);
+    if (!goal) return;
+    if (!(amount > 0)) { fieldError(input, "Enter an amount above zero."); return; }
+    goal.saved = Math.min(goal.target, goal.saved + amount);
     save(); rerender();
+    toast(`${money(amount)} added to ${esc(goal.name)}.`);
   }));
-  document.querySelectorAll("[data-goal-del]").forEach((btn) => btn.addEventListener("click", () => {
-    state.goals = state.goals.filter((g) => g.id !== btn.dataset.goalDel);
+  document.querySelectorAll("[data-goal-del]").forEach((btn) => btn.addEventListener("click", async () => {
+    const idx = state.goals.findIndex((g) => g.id === btn.dataset.goalDel);
+    if (idx < 0) return;
+    const goal = state.goals[idx];
+    const ok = await confirmDialog({
+      title: "Delete this account?",
+      body: `<p><strong>${esc(goal.name)}</strong> · ${money(goal.saved)} saved of ${money(goal.target)}.</p><p>The account and its saved figure go at once. You can undo right after.</p>`,
+    });
+    if (!ok) return;
+    state.goals.splice(idx, 1);
     save(); rerender();
+    toast("Account deleted.", {
+      actionLabel: "Undo",
+      onAction: () => { state.goals.splice(idx, 0, goal); save(); rerender(); toast("Account restored."); },
+    });
   }));
+  enhanceControls();
 }
 
 /* ---------------- Debt payoff ---------------- */
@@ -905,13 +961,13 @@ export function debtView() {
       <section>
         <h2>The debt as it stands</h2>
         <label for="debt-balance">Balance owed ($)</label>
-        <input id="debt-balance" type="number" min="0" step="50" value="${d.balance}">
+        ${numField(`id="debt-balance" type="number" min="0" step="50" value="${d.balance}"`)}
         <label for="debt-apr">Interest rate (APR %)</label>
-        <input id="debt-apr" type="number" min="0" step="0.1" value="${d.apr}">
+        ${numField(`id="debt-apr" type="number" min="0" step="0.1" value="${d.apr}"`)}
         <label for="debt-payment">Monthly payment ($)</label>
-        <input id="debt-payment" type="number" min="0" step="5" value="${d.payment}">
+        ${numField(`id="debt-payment" type="number" min="0" step="5" value="${d.payment}"`)}
         <label for="debt-extra">Extra payment each month ($)</label>
-        <input id="debt-extra" type="number" min="0" step="5" value="${d.extra}">
+        ${numField(`id="debt-extra" type="number" min="0" step="5" value="${d.extra}"`)}
         <p class="muted" style="margin-top:12px">Change a figure and the answer is reworked at once. The figures are kept in this browser.</p>
       </section>
       <section>
@@ -933,4 +989,5 @@ export function bindDebt(rerender) {
       save(); rerender();
     });
   }
+  enhanceControls();
 }

@@ -6,6 +6,7 @@
    and phone. Only grid columns and clamp() type scale change. */
 
 :root {
+  color-scheme: dark;
   --bg: #07090F;
   --card-a: #1B2233;
   --card-b: #121826;
@@ -820,7 +821,47 @@ input:focus, select:focus {
   border-color: rgba(255, 194, 75, 0.6);
   box-shadow: 0 0 0 3px rgba(255, 194, 75, 0.15);
 }
-input[type="range"] { padding: 0; accent-color: #FFAA3C; }
+input[type="range"] {
+  padding: 0;
+  border: none;
+  background: transparent;
+  accent-color: #FFAA3C;
+  -webkit-appearance: none;
+  appearance: none;
+  height: 28px;
+  cursor: pointer;
+}
+input[type="range"]::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgba(255, 194, 75, 0.55), rgba(255, 122, 89, 0.55));
+}
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 20px;
+  height: 20px;
+  margin-top: -7px;
+  border-radius: 50%;
+  background: var(--ember);
+  border: 2px solid #14100A;
+  box-shadow: 0 2px 10px rgba(255, 150, 60, 0.45);
+}
+input[type="range"]::-moz-range-track {
+  height: 6px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgba(255, 194, 75, 0.55), rgba(255, 122, 89, 0.55));
+}
+input[type="range"]::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--ember);
+  border: 2px solid #14100A;
+  box-shadow: 0 2px 10px rgba(255, 150, 60, 0.45);
+}
+input[type="range"]:focus { box-shadow: none; }
+input[type="range"]:focus-visible { outline: 2px solid var(--ember-a); outline-offset: 4px; }
 select option { background: #121826; color: var(--text); }
 
 td input, td select { padding: 6px 8px; font-size: 13px; }
@@ -950,6 +991,286 @@ button.danger {
   font-size: 12.5px;
 }
 
+/* ---------------- Custom controls ----------------
+   The browser's own widgets paint white and flat on this dark page:
+   number spinners with a white well, a harsh calendar indicator, a
+   plain select list. controls.js replaces them with pieces of the
+   same system as the cards: dark glass, one ember accent, the
+   hand-drawn icons. The native inputs stay hidden as value holders. */
+
+/* The native number spinner, gone. The stepper below replaces it. */
+input[type="number"]::-webkit-outer-spin-button,
+input[type="number"]::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  appearance: none;
+  margin: 0;
+}
+input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
+
+::selection { background: rgba(255, 170, 60, 0.35); color: var(--text); }
+
+input::placeholder { color: #6E7790; opacity: 1; }
+
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus {
+  -webkit-text-fill-color: var(--text);
+  -webkit-box-shadow: 0 0 0 40px #171E2E inset;
+  caret-color: var(--text);
+}
+
+/* Slim dark scrollbars, so a table scroll never flashes a pale bar. */
+* { scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.22) transparent; }
+*::-webkit-scrollbar { width: 9px; height: 9px; }
+*::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.2); border-radius: 999px; border: 2px solid transparent; background-clip: content-box; }
+*::-webkit-scrollbar-track { background: transparent; }
+
+/* Number field with its own stepper well at the right edge. */
+.num-field { position: relative; }
+.num-field input { padding-right: 36px; }
+.stepper {
+  position: absolute;
+  top: 50%;
+  right: 5px;
+  transform: translateY(-50%);
+  display: flex;
+  flex-direction: column;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+.step-btn {
+  margin: 0;
+  padding: 2px 6px;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  color: var(--muted);
+  line-height: 0;
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+.step-btn + .step-btn { border-top: 1px solid rgba(255, 255, 255, 0.07); }
+.step-btn:hover { background: rgba(255, 170, 60, 0.16); color: var(--ember-a); transform: none; filter: none; }
+.step-btn:active { background: rgba(255, 170, 60, 0.28); }
+td .num-field input { padding-right: 32px; }
+td .stepper { right: 4px; }
+td .step-btn { padding: 1px 5px; }
+
+/* Date and select buttons wear the input's clothes. */
+.date-field, .select-field { position: relative; }
+.date-btn, .select-btn {
+  width: 100%;
+  margin-top: 0;
+  padding: 10px 12px;
+  justify-content: space-between;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+  text-align: left;
+}
+.date-btn .icon, .select-btn .icon { color: var(--ember-a); flex: none; }
+.date-btn:hover, .select-btn:hover { border-color: rgba(255, 194, 75, 0.45); background: rgba(255, 255, 255, 0.06); transform: none; filter: none; }
+.date-btn:focus-visible, .select-btn:focus-visible { outline: none; border-color: rgba(255, 194, 75, 0.6); box-shadow: 0 0 0 3px rgba(255, 194, 75, 0.15); }
+.select-face { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+td .date-btn, td .select-btn { padding: 6px 8px; font-size: 13px; border-radius: 9px; }
+
+/* The hidden native select: present for value and events, never seen. */
+.native-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* One popover for the calendar and the listbox: dark glass, an ember
+   hairline on top, the card shadow. */
+.ctl-pop {
+  position: fixed;
+  z-index: 60;
+  max-width: min(92vw, 340px);
+  padding: 10px;
+  background: rgba(24, 31, 47, 0.97);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 16px;
+  box-shadow: inset 0 1px 0 rgba(255, 194, 75, 0.3), 0 18px 44px rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  opacity: 0;
+  transform: translateY(4px);
+  transition: opacity 0.15s ease, transform 0.15s ease;
+}
+.ctl-pop.show { opacity: 1; transform: translateY(0); }
+
+/* Calendar */
+.cal { width: 272px; }
+.cal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.cal-title { font-size: 14px; font-weight: 800; letter-spacing: -0.01em; }
+.cal-nav {
+  margin: 0;
+  padding: 5px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--soft);
+  line-height: 0;
+}
+.cal-nav:hover { color: var(--ember-a); border-color: rgba(255, 194, 75, 0.45); transform: none; filter: none; }
+.cal-week { display: grid; grid-template-columns: repeat(7, 1fr); margin-bottom: 4px; }
+.cal-week span { text-align: center; font-size: 10.5px; font-weight: 700; letter-spacing: 0.08em; color: var(--muted); text-transform: uppercase; }
+.cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
+.cal-day {
+  margin: 0;
+  padding: 7px 0;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--soft);
+  font-size: 13px;
+  font-weight: 600;
+}
+.cal-day:hover { background: rgba(255, 255, 255, 0.07); color: var(--text); transform: none; filter: none; }
+.cal-day.dim { color: #59637A; }
+.cal-day.today { box-shadow: inset 0 0 0 1.5px rgba(255, 194, 75, 0.7); color: var(--ember-a); }
+.cal-day.sel { background: var(--ember); color: var(--ink); font-weight: 800; box-shadow: 0 3px 12px rgba(255, 150, 60, 0.4); }
+.cal-day.sel:hover { background: var(--ember); color: var(--ink); }
+.cal-day:focus-visible { outline: 2px solid var(--ember-a); outline-offset: 1px; }
+
+/* Listbox */
+.listbox { display: flex; flex-direction: column; max-height: 292px; overflow-y: auto; }
+.lb-opt {
+  margin: 0;
+  padding: 8px 10px;
+  justify-content: flex-start;
+  gap: 9px;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--soft);
+  font-size: 14px;
+  font-weight: 600;
+  text-align: left;
+}
+.lb-opt .lb-label { flex: 1; min-width: 0; }
+.lb-opt .icon { color: var(--ember-a); flex: none; }
+.lb-opt:hover, .lb-opt:focus-visible { background: rgba(255, 255, 255, 0.06); color: var(--text); transform: none; filter: none; outline: none; }
+.lb-opt.sel { background: rgba(255, 170, 60, 0.13); color: var(--text); box-shadow: inset 2px 0 0 var(--ember-a); }
+
+/* Confirm dialog */
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+  background: rgba(4, 6, 10, 0.62);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+.modal {
+  width: min(420px, 100%);
+  padding: 22px;
+  border-radius: 20px;
+  background: linear-gradient(180deg, var(--card-a), var(--card-b));
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 24px 60px rgba(0, 0, 0, 0.6);
+}
+.modal-head { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+.modal-head h2 { margin: 0; font-size: 18px; }
+.modal-tile {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, rgba(251, 113, 133, 0.3), rgba(251, 113, 133, 0.1));
+  border: 1px solid rgba(251, 113, 133, 0.4);
+  color: var(--bad);
+  flex: none;
+}
+.modal-body p { margin: 0 0 8px; color: var(--soft); }
+.modal-body strong { color: var(--text); }
+.modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px; }
+.modal-actions button { margin-top: 0; }
+button.danger-solid {
+  background: linear-gradient(92deg, #FB7185, #F43F5E);
+  color: #1A0A0E;
+  border: none;
+}
+
+/* Toast */
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 22px;
+  z-index: 80;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: min(92vw, 480px);
+  padding: 11px 12px 11px 14px;
+  border-radius: 999px;
+  background: rgba(24, 31, 47, 0.96);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: inset 0 1px 0 rgba(255, 194, 75, 0.3), 0 16px 40px rgba(0, 0, 0, 0.55);
+  color: var(--text);
+  font-size: 13.5px;
+  font-weight: 600;
+  opacity: 0;
+  transform: translate(-50%, 10px);
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+.toast.show { opacity: 1; transform: translate(-50%, 0); }
+.toast-check { display: inline-flex; color: var(--good); flex: none; }
+.toast-text { min-width: 0; }
+.toast-action {
+  margin: 0;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: var(--ember);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 800;
+  flex: none;
+}
+.toast-action:hover { transform: none; }
+.toast-x {
+  margin: 0;
+  padding: 4px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  line-height: 0;
+  flex: none;
+}
+.toast-x:hover { color: var(--text); transform: none; filter: none; }
+
+/* Field errors: a red edge, a short note under the field, one shake. */
+input.invalid { border-color: rgba(251, 113, 133, 0.75); box-shadow: 0 0 0 3px rgba(251, 113, 133, 0.16); animation: field-shake 0.3s ease; }
+.field-msg { margin: 6px 0 0; color: var(--bad); font-size: 12.5px; font-weight: 600; }
+@keyframes field-shake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-4px); }
+  75% { transform: translateX(4px); }
+}
+
+/* Buttons press in; rows answer the pointer. */
+button:active { transform: translateY(0) scale(0.98); filter: brightness(0.96); }
+.step-btn:active, .cal-nav:active, .cal-day:active, .lb-opt:active, .toast-x:active, .toast-action:active { transform: none; }
+table.ledger tbody tr { transition: background 0.12s ease; }
+@media (hover: hover) {
+  table.ledger tbody tr:hover { background: rgba(255, 255, 255, 0.03); }
+}
+
 /* ---------------- Breakpoints: one system ----------------
    The same components, labels and order at every width. Only the
    number of grid columns and the clamp() type scale change. Nothing
@@ -991,4 +1312,7 @@ button.danger {
   .vseg:hover, .vseg[aria-pressed="true"], .vseg[aria-pressed="true"]:hover,
   button:hover { transform: none; }
   .chart-tip { transform: none; }
+  .ctl-pop { transform: none; }
+  .toast { transform: translate(-50%, 0); }
+  button:active { transform: none; }
 }
