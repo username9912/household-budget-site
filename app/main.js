@@ -2,12 +2,12 @@
 // marks the active nav link, sets the page title, and binds controls.
 
 import {
-  dashboardView, planView, bindPlan, expensesView, bindExpenses,
+  dashboardView, bindDashboard, planView, bindPlan, expensesView, bindExpenses,
   billsView, bindBills, goalsView, bindGoals, debtView, bindDebt,
 } from "./views.js";
 
 const routes = {
-  dashboard: { view: dashboardView, bind: null, title: "The month so far" },
+  dashboard: { view: dashboardView, bind: bindDashboard, title: "The month so far" },
   plan: { view: planView, bind: bindPlan, title: "Budget plan" },
   expenses: { view: expensesView, bind: bindExpenses, title: "Expense entries" },
   bills: { view: billsView, bind: bindBills, title: "Bills & subscriptions" },

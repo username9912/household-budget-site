@@ -10,12 +10,14 @@ HearthLedger is a household budget site that runs entirely from its own static f
 
 ## What's inside
 
-- **Dashboard** — monthly income, spending so far, what's left, savings rate, a category donut chart, six months of income vs spending, next bills due and goal progress.
-- **Budget Plan** — the 50/30/20 rule: set take-home pay (type it or slide it) and see November measured against needs, wants and savings targets.
-- **Expense tracker** — add, edit and delete entries with dates and categories, filter by category, totals per category. Saved in your browser.
-- **Bills & subscriptions** — every regular payment with its due day, tick them off as paid, add new ones.
-- **Savings goals** — progress bars per goal, add contributions, start new goals, and a months-to-finish estimate at 20% of income.
-- **Debt payoff calculator** — balance, APR, monthly payment and an extra payment: months to clear the debt and interest saved.
+The dashboard leads with the month in one line — *"Of every $100 that came in, $52 went out, $8 was saved, and $40 is still yours"* — over one stacked bar (went out / saved / still yours) whose slices can be picked to read each slice's story, a safe-to-spend-per-day figure, and a money-in-motion timeline of the next bills due. Six sections, all working:
+
+- **The month (dashboard)** — the verdict sentence and bar, safe-to-spend per day, next bills in due order, latest entries, what needs attention, spending by category (9 categories), six months of income vs spending with each month's surplus, and savings account progress.
+- **Budget plan** — the 50/30/20 rule: set take-home pay (type it or slide it) and see November measured against needs, wants and savings targets, each with its verdict in words.
+- **Entries** — add, edit and delete expense entries with dates and categories, filter by category, totals per category. Saved in your browser.
+- **Bills** — every regular payment with its due day, overdue and due-soon marked, tick them off as paid (struck through and stamped), add new ones.
+- **Savings** — three named accounts with progress, add contributions, open new accounts, and a months-to-finish estimate at 20% of income.
+- **Debt payoff** — balance, APR, monthly payment and an extra payment: months to clear the debt and interest kept out of the bank's hands.
 
 All figures are prefilled with a realistic household month (the Rivera household, November) so every page shows real numbers immediately; every control changes them and the change persists in `localStorage`.
 

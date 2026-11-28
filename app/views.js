@@ -7,7 +7,7 @@ import {
   state, save, nextId, money, totalSpent, spentByCategory, spentByBucket,
   savingsRate, billsTotal, unpaidBillsTotal,
 } from "./store.js";
-import { categoryBars, monthChart, progressRule } from "./charts.js";
+import { categoryBars, monthChart, progressRule, verdictBar } from "./charts.js";
 
 // The book's present day: the seed figures run to late November 2026.
 const TODAY = 28;
@@ -38,17 +38,77 @@ function dueNote(bill) {
 
 /* ---------------- The month (dashboard) ---------------- */
 
-export function dashboardView() {
-  const spent = totalSpent();
-  const unpaid = unpaidBillsTotal();
-  const left = state.income - spent;
-  const balance = left - unpaid;
-  const rate = Math.round(savingsRate() * 100);
-  const inBlack = left >= 0;
+// The verdict bar's selected segment. "Still yours" is the answer the
+// page exists to give, so it starts selected.
+let verdictPick = "yours";
+let verdictDetails = {};
 
-  const verdictWord = inBlack
-    ? `The household is <strong>in the black</strong>. Income of ${money(state.income)} against ${money(spent)} spent so far; after the ${money(unpaid)} of bills still due, ${money(balance)} remains for the rest of the month.`
-    : `The household is <strong>in the red</strong>. Spending of ${money(spent)} has passed income of ${money(state.income)} by ${money(-left)}, with ${money(unpaid)} of bills still due.`;
+function monthFigures() {
+  const spent = totalSpent();
+  const byCat = spentByCategory();
+  const savedAmt = (byCat.find((s) => s.category.id === "savings") || { amount: 0 }).amount;
+  const wentOut = spent - savedAmt;
+  const stillYours = state.income - spent;
+  const unpaid = unpaidBillsTotal();
+  const balance = stillYours - unpaid;
+  const daysLeft = Math.max(0, 30 - TODAY);
+  return { spent, byCat, savedAmt, wentOut, stillYours, unpaid, balance, daysLeft };
+}
+
+export function dashboardView() {
+  const f = monthFigures();
+  const inBlack = f.stillYours >= 0;
+
+  // The month in one line: every $100 of income, split three ways.
+  const went100 = state.income ? Math.round((f.wentOut / state.income) * 100) : 0;
+  const saved100 = state.income ? Math.round((f.savedAmt / state.income) * 100) : 0;
+  const yours100 = 100 - went100 - saved100;
+  const verdictSentence = inBlack
+    ? `Of every <span class="fig">$100</span> that came in, <span class="fig fig-spent">$${went100}</span> went out, <span class="fig fig-saved">$${saved100}</span> was saved, and <span class="fig fig-yours">$${yours100}</span> is still yours.`
+    : `Of every <span class="fig">$100</span> that came in, <span class="fig fig-spent">$${went100}</span> went out and <span class="fig fig-saved">$${saved100}</span> was saved — the month is <span class="fig">$${Math.abs(yours100)}</span> over.`;
+  const verdictSub = `November 2026 for the Rivera household: <span class="fig">${money(state.income)}</span> came in. After the <span class="fig">${money(f.unpaid)}</span> of bills still due, <span class="fig">${money(f.balance)}</span> is yours to spend.`;
+
+  const segments = [
+    { id: "spent", label: "Went out", amount: f.wentOut },
+    { id: "saved", label: "Saved", amount: f.savedAmt },
+    { id: "yours", label: "Still yours", amount: f.stillYours },
+  ].map((s) => ({ ...s, selected: s.id === verdictPick }));
+
+  const housing = (f.byCat.find((s) => s.category.id === "housing") || { amount: 0 }).amount;
+  const groceries = f.byCat.find((s) => s.category.id === "groceries") || { amount: 0 };
+  const groceryShops = state.expenses.filter((e) => e.category === "groceries").length;
+  const smallStuff = ["dining", "fun", "shopping"]
+    .reduce((sum, id) => sum + ((f.byCat.find((s) => s.category.id === id) || { amount: 0 }).amount), 0);
+  const housingShare = f.wentOut ? Math.round((housing / f.wentOut) * 100) : 0;
+  const emergency = state.goals.find((g) => g.id === "g1") || state.goals[0];
+  const washer = state.goals.find((g) => g.id === "g3");
+  const safePerDay = f.daysLeft > 0 ? f.balance / f.daysLeft : f.balance;
+
+  verdictDetails = {
+    spent: `Went out: <span class="fig">${money(f.wentOut)}</span> across ${state.expenses.length - 1} entries. Housing alone is <span class="fig">${money(housing)}</span> — ${housingShare}% of it. Groceries came to <span class="fig">${money(groceries.amount)}</span> in ${groceryShops} weekly shops; dining out, the cinema and Sofia's boots together are ${money(smallStuff)}.`,
+    saved: `Saved: <span class="fig">${money(f.savedAmt)}</span> — the monthly transfer written on 20 November, ${saved100}% of income. The plan asks for 20%. The emergency fund stands at <span class="fig">${money(emergency.saved)}</span> of ${money(emergency.target)}${washer ? `, and the washing machine is ${money(Math.max(0, washer.target - washer.saved))} from done` : ""}.`,
+    yours: `Still yours: <span class="fig">${money(f.stillYours)}</span>. Bills still due take <span class="fig">${money(f.unpaid)}</span> of it, leaving <span class="fig">${money(f.balance)}</span> — that is <span class="fig">${money(safePerDay)}</span> a day for the ${f.daysLeft} day${f.daysLeft === 1 ? "" : "s"} left in November.`,
+  };
+
+  // Money in motion: the next bills on a timeline, then the nearest goal.
+  const unpaidBills = state.bills.filter((b) => !b.paid).sort((a, b) => a.dueDay - b.dueDay);
+  const motionBills = unpaidBills.slice(0, 4).map((b) => {
+    const stateText = b.dueDay < TODAY ? "Overdue" : b.dueDay === TODAY ? "Due today" : `In ${b.dueDay - TODAY} days`;
+    const stateClass = b.dueDay < TODAY ? "overdue" : b.dueDay === TODAY ? "today" : "soon";
+    return `<div class="motion-item">
+      <div class="motion-date">${b.dueDay} <small>Nov</small></div>
+      <p class="motion-name">${esc(b.name)}</p>
+      <span class="motion-amt">${money(b.amount)}</span>
+      <span class="motion-state ${stateClass}">${stateText}</span>
+    </div>`;
+  }).join("");
+  const nearestGoal = [...state.goals].sort((a, b) => (b.saved / b.target) - (a.saved / a.target))[0];
+  const goalItem = nearestGoal ? `<div class="motion-item">
+      <div class="motion-date">${Math.round((nearestGoal.saved / nearestGoal.target) * 100)}<small>%</small></div>
+      <p class="motion-name">${esc(nearestGoal.name)}</p>
+      <span class="motion-amt">${money(nearestGoal.saved)}</span>
+      <span class="motion-state goal">of ${money(nearestGoal.target)} saved</span>
+    </div>` : "";
 
   const latest = [...state.expenses].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 6)
     .map((e) => `<tr><td class="date">${fmtDate(e.date)}</td><td>${esc(e.name)}</td><td>${categoryById(e.category).label}</td><td class="num">${money(e.amount)}</td></tr>`).join("");
@@ -79,14 +139,19 @@ export function dashboardView() {
   } else {
     notes.push(`<div class="note-item"><p>All three buckets sit inside the 50/30/20 plan this month. <a href="#/plan">Budget plan</a></p></div>`);
   }
-  const nearest = [...state.goals].sort((a, b) => (b.saved / b.target) - (a.saved / a.target))[0];
-  if (nearest) {
-    const pct = Math.round((nearest.saved / nearest.target) * 100);
-    notes.push(`<div class="note-item"><p><strong>${esc(nearest.name)}</strong> is ${pct}% saved — ${money(Math.max(0, nearest.target - nearest.saved))} to go. <a href="#/goals">Savings page</a></p></div>`);
+  if (nearestGoal) {
+    const pct = Math.round((nearestGoal.saved / nearestGoal.target) * 100);
+    notes.push(`<div class="note-item"><p><strong>${esc(nearestGoal.name)}</strong> is ${pct}% saved — ${money(Math.max(0, nearestGoal.target - nearestGoal.saved))} to go. <a href="#/goals">Savings page</a></p></div>`);
   }
-  notes.push(`<div class="note-item"><p>Savings rate is <span class="note-amt">${rate}%</span> of income; the plan asks for 20%.</p></div>`);
+  notes.push(`<div class="note-item"><p>Savings rate is <span class="note-amt">${saved100}%</span> of income; the plan asks for 20%.</p></div>`);
 
-  const months = [...state.history, { month: "Nov", income: state.income, spent: Math.round(spent) }];
+  const months = [...state.history, { month: "Nov", income: state.income, spent: Math.round(f.spent) }];
+  const surplusMonths = months.filter((m) => m.income - m.spent >= 0).length;
+  const bestMonth = [...state.history].sort((a, b) => (b.income - b.spent) - (a.income - a.spent))[0];
+  const topCat = f.byCat[0];
+  const secondCat = f.byCat[1];
+  const topShare = f.spent ? Math.round((topCat.amount / f.spent) * 100) : 0;
+
   const accounts = state.goals.map((g) => {
     const pct = Math.min(100, Math.round((g.saved / g.target) * 100));
     return `<div class="account">
@@ -96,21 +161,20 @@ export function dashboardView() {
   }).join("");
 
   return `
-    ${head("The month so far", "What came in, what went out, and what is still to pay — the Rivera household, November 2026.")}
-    <div class="verdict">
-      <div>
-        <p class="verdict-line">Balance after spending, November</p>
-        <span class="verdict-figure${inBlack ? "" : " negative"}">${money(left)}</span>
-        <p class="verdict-word">${verdictWord}</p>
-      </div>
-      <table class="statement">
-        <caption>The account in brief</caption>
-        <tr><td>Income</td><td class="num">${money(state.income)}</td></tr>
-        <tr><td>Spent so far (${state.expenses.length} entries)</td><td class="num">${money(spent)}</td></tr>
-        <tr><td>Bills still due</td><td class="num">${money(unpaid)}</td></tr>
-        <tr class="total"><td>Balance</td><td class="num">${money(balance)}</td></tr>
-      </table>
+    <p class="verdict-eyebrow">November 2026 — the Rivera household</p>
+    <h1 class="verdict-sentence">${verdictSentence}</h1>
+    <p class="verdict-sub">${verdictSub}</p>
+    ${verdictBar(segments)}
+    <p class="verdict-detail" id="verdict-detail">${verdictDetails[verdictPick]}</p>
+    <div class="safe-strip">
+      <span class="safe-figure${f.balance < 0 ? " negative" : ""}">${money(safePerDay)}</span>
+      <p class="safe-caption">safe to spend per day for the ${f.daysLeft} day${f.daysLeft === 1 ? "" : "s"} left in November — what remains after every bill still due is paid. Pick a slice of the bar above to read its story.</p>
     </div>
+    <section>
+      <h2>Money in motion</h2>
+      <p class="block-sub">The next money to leave the house, in the order it falls due — and the goal closest to done.</p>
+      <div class="motion-strip">${motionBills}${goalItem}</div>
+    </section>
     <div class="spread">
       <section>
         <h2>Latest entries</h2>
@@ -119,7 +183,7 @@ export function dashboardView() {
           <thead><tr><th>Date</th><th>Entry</th><th>Category</th><th class="num">Amount</th></tr></thead>
           <tbody>${latest}</tbody>
         </table></div>
-        <div class="total-line"><span>Spent in November</span><span class="total-fig">${money(spent)}</span></div>
+        <div class="total-line"><span>Spent in November</span><span class="total-fig">${money(f.spent)}</span></div>
         <p class="see-all"><a href="#/expenses">All entries</a></p>
       </section>
       <aside class="margin-note">
@@ -130,12 +194,12 @@ export function dashboardView() {
     <div class="spread spread-even">
       <section>
         <h3 class="chart-title">Where did November's money go?</h3>
-        <p class="chart-answer">Housing takes the largest share, as it does most months; the rest is spread across food, bills and the savings transfer.</p>
-        ${categoryBars(spentByCategory())}
+        <p class="chart-answer">${topCat.category.label} took <span class="fig">${money(topCat.amount)}</span> — ${topShare}% of all spending. ${secondCat.category.label} are second at <span class="fig">${money(secondCat.amount)}</span>; the savings transfer is the only other line over $200.</p>
+        ${categoryBars(f.byCat)}
       </section>
       <section>
         <h3 class="chart-title">Did we live within our means?</h3>
-        <p class="chart-answer">Six months of income against spending. Every month finished with something left over; November is still being written.</p>
+        <p class="chart-answer">${surplusMonths} of the last ${months.length} months finished with money left over — ${bestMonth.month} left the most, <span class="fig">+$${(bestMonth.income - bestMonth.spent).toLocaleString("en-US")}</span>. November so far leaves <span class="fig">+${money(f.stillYours)}</span> with ${f.daysLeft} days still to run.</p>
         ${monthChart(months)}
       </section>
     </div>
@@ -145,6 +209,18 @@ export function dashboardView() {
       ${accounts}
       <p class="see-all"><a href="#/goals">Savings page</a></p>
     </section>`;
+}
+
+export function bindDashboard() {
+  const detail = document.getElementById("verdict-detail");
+  document.querySelectorAll("[data-vseg]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      verdictPick = btn.dataset.vseg;
+      document.querySelectorAll("[data-vseg]").forEach((b) =>
+        b.setAttribute("aria-pressed", b.dataset.vseg === verdictPick ? "true" : "false"));
+      if (detail && verdictDetails[verdictPick]) detail.innerHTML = verdictDetails[verdictPick];
+    });
+  });
 }
 
 /* ---------------- Budget plan (50/30/20) ---------------- */

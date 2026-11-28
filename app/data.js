@@ -4,14 +4,14 @@
 
 export const CATEGORIES = [
   { id: "housing", label: "Housing", color: "#3d4a68", bucket: "needs" },
-  { id: "groceries", label: "Groceries", color: "#5c7350", bucket: "needs" },
-  { id: "transport", label: "Transport", color: "#6b7f9e", bucket: "needs" },
-  { id: "utilities", label: "Utilities", color: "#a07d2c", bucket: "needs" },
+  { id: "groceries", label: "Groceries", color: "#4f7a3d", bucket: "needs" },
+  { id: "transport", label: "Transport", color: "#5b7fa6", bucket: "needs" },
+  { id: "utilities", label: "Utilities", color: "#b08a2e", bucket: "needs" },
   { id: "health", label: "Health", color: "#7a5c7e", bucket: "needs" },
-  { id: "dining", label: "Dining out", color: "#9c5b3c", bucket: "wants" },
-  { id: "fun", label: "Entertainment", color: "#b07a5a", bucket: "wants" },
+  { id: "dining", label: "Dining out", color: "#c2542e", bucket: "wants" },
+  { id: "fun", label: "Entertainment", color: "#c07a3a", bucket: "wants" },
   { id: "shopping", label: "Shopping", color: "#7d8b5f", bucket: "wants" },
-  { id: "savings", label: "Savings", color: "#2f5d3a", bucket: "savings" },
+  { id: "savings", label: "Savings", color: "#2e6b4f", bucket: "savings" },
 ];
 
 export function categoryById(id) {
