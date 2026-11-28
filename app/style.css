@@ -229,7 +229,9 @@ table.ledger tr.total td {
   font-weight: 700;
   padding-top: 9px;
 }
-table.ledger tr.paid td { color: var(--ink-faint); }
+table.ledger tr.paid td { color: var(--text-soft); }
+table.ledger td.due { white-space: nowrap; }
+.table-scroll { overflow-x: auto; }
 table.ledger tr.paid td .bill-name { text-decoration: line-through; }
 .row-actions { white-space: nowrap; text-align: right; }
 .row-actions button { margin-left: 10px; }
@@ -245,6 +247,7 @@ table.ledger tr.paid td .bill-name { text-decoration: line-through; }
 }
 .spread-even { grid-template-columns: 1fr 1fr; }
 .spread-wide-right { grid-template-columns: 1fr 1.6fr; }
+.spread > *, .verdict > * { min-width: 0; }
 .margin-note {
   background: var(--surface-note);
   padding: 16px 18px 8px;
@@ -511,6 +514,8 @@ button.danger:hover { background: var(--accent); color: var(--paper); }
   .form-row { grid-template-columns: 1fr; }
   .cat-bar-row { grid-template-columns: 84px 1fr 76px; }
   .verdict-figure { font-size: 40px; }
+  table.ledger { font-size: 13px; }
+  table.ledger th, table.ledger td { padding: 7px 5px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

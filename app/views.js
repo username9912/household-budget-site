@@ -55,10 +55,17 @@ export function dashboardView() {
 
   // Marginalia: what needs attention, written as notes in the margin.
   const notes = [];
-  const overdue = state.bills.filter((b) => !b.paid && b.dueDay < TODAY);
-  const dueSoon = state.bills.filter((b) => !b.paid && b.dueDay >= TODAY && b.dueDay - TODAY <= 3);
-  for (const b of [...overdue, ...dueSoon].sort((a, b) => a.dueDay - b.dueDay)) {
-    notes.push(`<div class="note-item"><p><span class="note-amt">${money(b.amount)}</span> — ${esc(b.name)}, ${b.dueDay < TODAY ? `was due on day ${b.dueDay} and is still unpaid` : `due on day ${b.dueDay}`}. <a href="#/bills">Bills page</a></p></div>`);
+  const overdue = state.bills.filter((b) => !b.paid && b.dueDay < TODAY).sort((a, b) => a.dueDay - b.dueDay);
+  const dueSoon = state.bills.filter((b) => !b.paid && b.dueDay >= TODAY && b.dueDay - TODAY <= 3).sort((a, b) => a.dueDay - b.dueDay);
+  if (overdue.length) {
+    const sum = overdue.reduce((s, b) => s + Number(b.amount || 0), 0);
+    const names = overdue.map((b) => esc(b.name)).join(", ");
+    notes.push(`<div class="note-item"><p><span class="note-amt">${money(sum)}</span> of bills are overdue — ${names}. <a href="#/bills">Bills page</a></p></div>`);
+  }
+  if (dueSoon.length) {
+    const sum = dueSoon.reduce((s, b) => s + Number(b.amount || 0), 0);
+    const names = dueSoon.map((b) => `${esc(b.name)} (day ${b.dueDay})`).join(", ");
+    notes.push(`<div class="note-item"><p><span class="note-amt">${money(sum)}</span> falls due within three days — ${names}. <a href="#/bills">Bills page</a></p></div>`);
   }
   const buckets = spentByBucket();
   const targets = { needs: 50, wants: 30, savings: 20 };
@@ -83,7 +90,7 @@ export function dashboardView() {
   const accounts = state.goals.map((g) => {
     const pct = Math.min(100, Math.round((g.saved / g.target) * 100));
     return `<div class="account">
-      <div class="account-head"><span class="account-name">${esc(g.name)}</span><span class="account-fig">${money(g.saved)} of ${money(g.target)} · ${pct}%</span></div>
+      <div class="account-head"><span class="account-name">${esc(g.name)}</span><span class="account-fig">${money(g.saved)} of ${money(g.target)} — ${pct}%</span></div>
       ${progressRule(pct)}
     </div>`;
   }).join("");
@@ -108,10 +115,10 @@ export function dashboardView() {
       <section>
         <h2>Latest entries</h2>
         <p class="block-sub">The most recent lines written in the book.</p>
-        <table class="ledger">
+        <div class="table-scroll"><table class="ledger">
           <thead><tr><th>Date</th><th>Entry</th><th>Category</th><th class="num">Amount</th></tr></thead>
           <tbody>${latest}</tbody>
-        </table>
+        </table></div>
         <div class="total-line"><span>Spent in November</span><span class="total-fig">${money(spent)}</span></div>
         <p class="see-all"><a href="#/expenses">All entries</a></p>
       </section>
@@ -253,17 +260,17 @@ export function expensesView() {
         <select id="new-cat">${CATEGORIES.map((c) => `<option value="${c.id}">${c.label}</option>`).join("")}</select>
         <button id="add-expense">Add entry</button>
         <h3 style="margin-top:26px">Totals by category</h3>
-        <table class="ledger"><tbody>${totals}</tbody></table>
+        <div class="table-scroll"><table class="ledger"><tbody>${totals}</tbody></table></div>
         <div class="total-line"><span>All spending</span><span class="total-fig">${money(totalSpent())}</span></div>
       </section>
       <section>
         <h2>November entries</h2>
         <label for="filter">Show category</label>
         <select id="filter"><option value="all" ${expenseFilter === "all" ? "selected" : ""}>All categories</option>${options}</select>
-        <table class="ledger" style="margin-top:12px">
+        <div class="table-scroll"><table class="ledger" style="margin-top:12px">
           <thead><tr><th>Entry</th><th>Date</th><th>Category</th><th class="num">Amount</th><th></th></tr></thead>
           <tbody>${rows || `<tr><td colspan="5"><span class="empty-note">No entries under this heading yet. Write the first one on the left.</span></td></tr>`}</tbody>
-        </table>
+        </table></div>
       </section>
     </div>`;
 }
@@ -311,7 +318,7 @@ export function billsView() {
   const rows = [...state.bills].sort((a, b) => a.dueDay - b.dueDay).map((b) => `
     <tr class="${b.paid ? "paid" : ""}">
       <td><span class="bill-name">${esc(b.name)}</span>${b.paid ? `<span class="stamp">Paid</span>` : dueNote(b)}</td>
-      <td>Day ${b.dueDay}</td>
+      <td class="due">Day ${b.dueDay}</td>
       <td class="num">${money(b.amount)}</td>
       <td class="row-actions">
         <button class="quiet small" data-toggle="${b.id}">${b.paid ? "Mark unpaid" : "Mark paid"}</button>
@@ -324,10 +331,10 @@ export function billsView() {
     <div class="spread spread-even">
       <section>
         <h2>The month's bills</h2>
-        <table class="ledger">
+        <div class="table-scroll"><table class="ledger">
           <thead><tr><th>Bill</th><th>Due</th><th class="num">Amount</th><th></th></tr></thead>
           <tbody>${rows}</tbody>
-        </table>
+        </table></div>
         <div class="total-line"><span>Still to pay</span><span class="total-fig">${money(unpaidBillsTotal())}</span></div>
         <p class="muted" style="margin-top:10px">All bills together come to ${money(billsTotal())} a month — ${fixedShare}% of income before a single grocery is bought.</p>
       </section>
