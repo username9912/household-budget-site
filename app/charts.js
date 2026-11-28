@@ -12,6 +12,13 @@ function moneyShort(value) {
   return "$" + Math.round(Number(value || 0)).toLocaleString("en-US");
 }
 
+// Tooltip text rides in a data-tip attribute as "Title|row|row". Escape
+// it for attribute use; the tooltip builder in views.js escapes again
+// for HTML when it renders.
+function attr(text) {
+  return String(text).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+}
+
 let uid = 0;
 function nextId(prefix) {
   uid += 1;
@@ -65,8 +72,17 @@ export function paceGraph(expenses, income, today, daysInMonth, width = 640) {
   const chipX = Math.max(padL, Math.min(tx - chipW + 14, width - padR - chipW));
   const chipY = Math.max(2, ty - 34);
 
-  return `<svg class="pace-graph" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" role="img"
-    aria-label="Spending pace: ${money(spentToDate)} spent by day ${today} of ${daysInMonth}, against an even pace of ${money(idealToday)}. ${onPace ? "On pace." : "Ahead of pace."}">
+  // Everything the crosshair wiring in views.js needs to read a day
+  // back off the graph: the geometry, the scale, and the daily totals.
+  const paceData = JSON.stringify({
+    w: width, h: height, padL, padT, plotW, plotH, maxY,
+    income, dim: daysInMonth, today,
+    pts: points.map((p) => [p.day, Math.round(p.total * 100) / 100]),
+  });
+
+  return `<svg class="pace-graph" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" role="img" tabindex="0"
+    data-pace='${paceData}'
+    aria-label="Spending pace: ${money(spentToDate)} spent by day ${today} of ${daysInMonth}, against an even pace of ${money(idealToday)}. ${onPace ? "On pace." : "Ahead of pace."} Arrow keys read each day.">
     <defs>
       <linearGradient id="${gid}-line" x1="0" y1="0" x2="1" y2="0">
         <stop offset="0" stop-color="#FFC24B"></stop>
@@ -87,6 +103,11 @@ export function paceGraph(expenses, income, today, daysInMonth, width = 640) {
     <g class="today-chip">
       <rect x="${chipX.toFixed(1)}" y="${chipY.toFixed(1)}" width="${chipW.toFixed(1)}" height="22" rx="7" fill="#1B2233" stroke="rgba(255,255,255,0.14)"></rect>
       <text x="${(chipX + chipW / 2).toFixed(1)}" y="${(chipY + 15).toFixed(1)}" font-size="12" font-weight="700" fill="#EEF1F8" text-anchor="middle">${chipText}</text>
+    </g>
+    <g class="pace-cross">
+      <line class="pace-cross-line" x1="${tx.toFixed(1)}" y1="${padT}" x2="${tx.toFixed(1)}" y2="${(padT + plotH).toFixed(1)}"></line>
+      <circle class="pace-cross-ideal" cx="${tx.toFixed(1)}" cy="${y(idealToday).toFixed(1)}" r="4" fill="#60A5FA" stroke="#07090F" stroke-width="1.5"></circle>
+      <circle class="pace-cross-actual" cx="${tx.toFixed(1)}" cy="${ty.toFixed(1)}" r="5" fill="#FFB35C" stroke="#07090F" stroke-width="2"></circle>
     </g>
     <text x="${x(1).toFixed(1)}" y="${height - 6}" font-size="11" fill="#9AA3B8">1 Nov</text>
     <text x="${x(daysInMonth).toFixed(1)}" y="${height - 6}" font-size="11" fill="#9AA3B8" text-anchor="end">30 Nov</text>
@@ -155,13 +176,16 @@ export function categoryBars(slices, pacePct) {
     } else {
       state = "good"; stateText = "on pace";
     }
-    return `<div class="cat-bar-row">
+    const left = budget - s.amount;
+    const tip = attr(`${s.category.label}|Spent ${money(s.amount)} of ${money(budget)}|${Math.round(used)}% of budget · pace tick ${Math.round(pacePct)}%|${left >= 0 ? `${money(left)} left` : `${money(-left)} over`} · ${stateText}`);
+    return `<div class="cat-bar-row" tabindex="0" data-tip="${tip}"
+      aria-label="${attr(`${s.category.label}: spent ${money(s.amount)} of ${money(budget)}, ${Math.round(used)}% of budget, ${stateText}`)}">
       <span class="cat-id">${iconTile(s.category, 40)}<span class="cat-name">${s.category.label}</span></span>
       <span class="cat-bar-track"><span class="cat-bar-fill" style="--w:${width.toFixed(1)}%;--d:${i * 40}ms;background:linear-gradient(90deg,${s.category.hueA},${s.category.hueB})"></span><span class="cat-tick" style="left:${pacePct.toFixed(1)}%"></span>${i === 0 ? `<span class="pace-tag" style="left:${pacePct.toFixed(1)}%">pace</span>` : ""}</span>
       <span class="cat-amt">${moneyShort(s.amount)} <span class="of">of ${moneyShort(budget)}</span><span class="cat-state ${state}">${stateText}</span></span>
     </div>`;
   }).join("");
-  return `<div class="cat-bars" role="img" aria-label="Spending by category against monthly budgets, with a tick at today's pace">${rows}</div>
+  return `<div class="cat-bars" role="group" aria-label="Spending by category against monthly budgets, with a tick at today's pace">${rows}</div>
   <p class="pace-note">The white tick marks today. Day 28 of 30, ${Math.round(pacePct)}% of the month gone. A bar past its tick spends faster than the month passes.</p>`;
 }
 
@@ -186,9 +210,12 @@ export function monthChart(rows, width = 640) {
     const outline = current ? ` stroke="#FFC24B" stroke-width="1.6"` : "";
     const label = (val, bx, by) => (val === hiVal || val === loVal)
       ? `<text x="${bx.toFixed(1)}" y="${(by - 5).toFixed(1)}" text-anchor="middle" font-size="11" font-weight="700" fill="#EEF1F8">${moneyShort(val)}</text>` : "";
+    const left = r.income - r.spent;
+    const tip = attr(`${r.month}${current ? " · this month" : ""}|Income ${money(r.income)}|Spent ${money(r.spent)}|${left >= 0 ? `Left over ${money(left)}` : `Over by ${money(-left)}`}`);
+    const aria = attr(`${r.month}: income ${money(r.income)}, spent ${money(r.spent)}, ${left >= 0 ? `left over ${money(left)}` : `over by ${money(-left)}`}`);
     return `
-      <rect x="${(x - barW - 2).toFixed(1)}" y="${(base - ih).toFixed(1)}" width="${barW}" height="${ih.toFixed(1)}" rx="5" fill="url(#${gid}-in)"${outline}><title>${r.month} income ${money(r.income)}</title></rect>
-      <rect x="${(x + 2).toFixed(1)}" y="${(base - sh).toFixed(1)}" width="${barW}" height="${sh.toFixed(1)}" rx="5" fill="url(#${gid}-out)"${outline}><title>${r.month} spent ${money(r.spent)}</title></rect>
+      <rect x="${(x - barW - 2).toFixed(1)}" y="${(base - ih).toFixed(1)}" width="${barW}" height="${ih.toFixed(1)}" rx="5" fill="url(#${gid}-in)"${outline} tabindex="0" data-tip="${tip}" aria-label="${aria}"></rect>
+      <rect x="${(x + 2).toFixed(1)}" y="${(base - sh).toFixed(1)}" width="${barW}" height="${sh.toFixed(1)}" rx="5" fill="url(#${gid}-out)"${outline} tabindex="0" data-tip="${tip}" aria-label="${aria}"></rect>
       ${label(r.income, x - barW / 2 - 2, base - ih)}
       ${label(r.spent, x + barW / 2 + 2, base - sh)}
       <text x="${x}" y="${base + 20}" text-anchor="middle" font-size="12" fill="#9AA3B8">${r.month}</text>`;
@@ -212,11 +239,15 @@ export function monthChart(rows, width = 640) {
 
 // A progress ring for the goal closest to done. The arc carries the
 // goal's gradient and a soft glow, with the percentage in the middle.
-export function goalRing(pct, hueA = "#FFC24B", hueB = "#FF7A59") {
+// With a tip ("Title|row|row") the ring itself becomes the hover and
+// focus target that reads out what is saved and what is left.
+export function goalRing(pct, hueA = "#FFC24B", hueB = "#FF7A59", tip = null) {
   const r = 34, c = 2 * Math.PI * r;
   const filled = (Math.max(0, Math.min(100, pct)) / 100) * c;
   const gid = nextId("ring");
-  return `<svg class="goal-ring" width="88" height="88" viewBox="0 0 88 88" role="img" aria-label="${Math.round(pct)}% saved">
+  const tipAttrs = tip ? ` tabindex="0" data-tip="${attr(tip)}"` : "";
+  const label = tip ? tip.replace(/\|/g, ", ") : `${Math.round(pct)}% saved`;
+  return `<svg class="goal-ring" width="88" height="88" viewBox="0 0 88 88" role="img" aria-label="${attr(label)}"${tipAttrs}>
     <defs>
       <linearGradient id="${gid}" x1="0" y1="0" x2="1" y2="1">
         <stop offset="0" stop-color="${hueA}"></stop>
@@ -258,9 +289,9 @@ export function sparkline(values, hueA, hueB, width = 132, height = 38) {
         <stop offset="1" stop-color="${hueA}" stop-opacity="0"></stop>
       </linearGradient>
     </defs>
-    <path d="${area}" fill="url(#${gid}-a)"></path>
-    <path d="${line}" fill="none" stroke="url(#${gid}-s)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"></path>
-    <circle cx="${last[0].toFixed(1)}" cy="${last[1].toFixed(1)}" r="2.6" fill="${hueB}"></circle>
+    <path class="spark-area" d="${area}" fill="url(#${gid}-a)"></path>
+    <path class="spark-line" d="${line}" fill="none" stroke="url(#${gid}-s)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"></path>
+    <circle class="spark-dot" cx="${last[0].toFixed(1)}" cy="${last[1].toFixed(1)}" r="2.6" fill="${hueB}"></circle>
   </svg>`;
 }
 
@@ -305,9 +336,10 @@ export function sankey(income, flows, width = 640) {
     }
   }
 
-  const ribbon = (x0, y0a, y0b, x1, y1a, y1b, fill) => {
+  const ribbon = (x0, y0a, y0b, x1, y1a, y1b, fill, tip) => {
     const dx = (x1 - x0) * 0.45;
-    return `<path d="M${x0},${y0a.toFixed(1)} C${(x0 + dx).toFixed(1)},${y0a.toFixed(1)} ${(x1 - dx).toFixed(1)},${y1a.toFixed(1)} ${x1},${y1a.toFixed(1)} L${x1},${y1b.toFixed(1)} C${(x1 - dx).toFixed(1)},${y1b.toFixed(1)} ${(x0 + dx).toFixed(1)},${y0b.toFixed(1)} ${x0},${y0b.toFixed(1)} Z" fill="${fill}" opacity="0.5"></path>`;
+    const tipAttrs = tip ? ` tabindex="0" data-tip="${attr(tip)}" aria-label="${attr(tip.replace(/\|/g, ", "))}"` : "";
+    return `<path d="M${x0},${y0a.toFixed(1)} C${(x0 + dx).toFixed(1)},${y0a.toFixed(1)} ${(x1 - dx).toFixed(1)},${y1a.toFixed(1)} ${x1},${y1a.toFixed(1)} L${x1},${y1b.toFixed(1)} C${(x1 - dx).toFixed(1)},${y1b.toFixed(1)} ${(x0 + dx).toFixed(1)},${y0b.toFixed(1)} ${x0},${y0b.toFixed(1)} Z" fill="${fill}" opacity="0.5"${tipAttrs}></path>`;
   };
 
   const defs = [];
@@ -323,7 +355,8 @@ export function sankey(income, flows, width = 640) {
   let srcCursor = inY0;
   for (const f of mids) {
     const h = (f.amount / total) * usable;
-    ribbons.push(ribbon(colX[0] + nodeW, srcCursor, srcCursor + h, colX[1], f.y0, f.y1, grad("#60A5FA", f.hueA)));
+    const tip = `Income to ${f.label}|${money(f.amount)} · ${Math.round((f.amount / total) * 100)}% of income`;
+    ribbons.push(ribbon(colX[0] + nodeW, srcCursor, srcCursor + h, colX[1], f.y0, f.y1, grad("#60A5FA", f.hueA), tip));
     srcCursor += h;
   }
   for (const f of mids) {
@@ -332,15 +365,17 @@ export function sankey(income, flows, width = 640) {
     const fH = f.y1 - f.y0;
     for (const c of cats.filter((k) => k.parent === f)) {
       const h = f.amount ? (c.amount / f.amount) * fH : 0;
-      ribbons.push(ribbon(colX[1] + nodeW, cCursor, cCursor + h, colX[2], c.y0, c.y1, grad(f.hueA, c.hueA)));
+      const tip = `${f.label} to ${c.label}|${money(c.amount)} · ${f.amount ? Math.round((c.amount / f.amount) * 100) : 0}% of ${f.label}`;
+      ribbons.push(ribbon(colX[1] + nodeW, cCursor, cCursor + h, colX[2], c.y0, c.y1, grad(f.hueA, c.hueA), tip));
       cCursor += h;
     }
   }
 
-  const nodeRect = (x, y0, y1, a, b) => {
+  const nodeRect = (x, y0, y1, a, b, tip) => {
     const id = nextId("sn");
     defs.push(`<linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${a}"></stop><stop offset="1" stop-color="${b}"></stop></linearGradient>`);
-    return `<rect x="${x}" y="${y0.toFixed(1)}" width="${nodeW}" height="${(y1 - y0).toFixed(1)}" rx="4" fill="url(#${id})"></rect>`;
+    const tipAttrs = tip ? ` tabindex="0" data-tip="${attr(tip)}" aria-label="${attr(tip.replace(/\|/g, ", "))}"` : "";
+    return `<rect x="${x}" y="${y0.toFixed(1)}" width="${nodeW}" height="${(y1 - y0).toFixed(1)}" rx="4" fill="url(#${id})"${tipAttrs}></rect>`;
   };
 
   const labels = [];
@@ -363,9 +398,9 @@ export function sankey(income, flows, width = 640) {
   return `<svg class="sankey" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" role="img" aria-label="Cash flow: ${moneyShort(income)} of income flowing into ${flows.map((f) => `${f.label} ${moneyShort(f.amount)}`).join(", ")}">
     <defs>${defs.join("")}</defs>
     ${ribbons.join("")}
-    ${nodeRect(colX[0], inY0, inY1, "#60A5FA", "#3B82F6")}
-    ${mids.map((f) => nodeRect(colX[1], f.y0, f.y1, f.hueA, f.hueB)).join("")}
-    ${cats.map((c) => nodeRect(colX[2], c.y0, c.y1, c.hueA, c.hueB)).join("")}
+    ${nodeRect(colX[0], inY0, inY1, "#60A5FA", "#3B82F6", `Income|${money(income)} · November take-home pay`)}
+    ${mids.map((f) => nodeRect(colX[1], f.y0, f.y1, f.hueA, f.hueB, `${f.label}|${money(f.amount)} · ${Math.round((f.amount / total) * 100)}% of income`)).join("")}
+    ${cats.map((c) => nodeRect(colX[2], c.y0, c.y1, c.hueA, c.hueB, `${c.label}|${money(c.amount)} · ${Math.round((c.amount / total) * 100)}% of income`)).join("")}
     ${labels.join("")}
   </svg>`;
 }

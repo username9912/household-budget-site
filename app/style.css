@@ -72,7 +72,10 @@ a:hover { color: var(--ember-a); }
   align-items: center;
   gap: 16px;
   height: 60px;
-  padding: 0 20px;
+  /* The header shares the content column: its padding grows past the
+     1600px container so the wordmark and chip line up with the cards
+     below at every width, ultrawide included. */
+  padding: 0 max(clamp(16px, 2.5vw, 40px), calc((100% - 1600px) / 2 + clamp(16px, 2.5vw, 40px)));
   background: rgba(7, 9, 15, 0.72);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
@@ -145,10 +148,14 @@ a:hover { color: var(--ember-a); }
 
 /* ---------------- Layout ---------------- */
 
+/* The content column is wide and fluid: up to 1600px with gutters
+   that breathe with the viewport, so a wide screen is filled by the
+   grid instead of framed by empty space. The grid itself never
+   changes shape; its columns simply stretch. */
 main#app {
-  max-width: 1240px;
+  max-width: 1600px;
   margin: 0 auto;
-  padding: 24px 20px 44px;
+  padding: 28px clamp(16px, 2.5vw, 40px) 48px;
 }
 
 .bento {
@@ -173,6 +180,7 @@ main#app {
   border-radius: var(--radius);
   box-shadow: var(--card-shadow);
   padding: 22px;
+  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
 }
 
 .page-head { margin: 6px 0 20px; }
@@ -212,6 +220,27 @@ h3 {
   box-shadow: var(--card-shadow);
   padding: 22px;
   min-width: 0;
+  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+/* Cards answer the pointer: a small lift, a brighter edge, a deeper
+   shadow. Only where a real hover exists, so touch screens never get
+   a stuck raised card. */
+@media (hover: hover) {
+  .cell:hover, .spread > section:hover {
+    transform: translateY(-3px);
+    border-color: rgba(255, 255, 255, 0.14);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.08),
+      0 18px 40px rgba(0, 0, 0, 0.45);
+  }
+  .cell-hero:hover {
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.08),
+      0 0 0 1px rgba(245, 181, 68, 0.35),
+      0 0 64px rgba(245, 181, 68, 0.18),
+      0 18px 40px rgba(0, 0, 0, 0.45);
+  }
 }
 
 .cell-hero {
@@ -380,7 +409,7 @@ h3 {
 .vseg-spent { background: linear-gradient(120deg, #FF7A59, #E85D3F); }
 .vseg-saved { background: linear-gradient(120deg, #34D399, #10B981); }
 .vseg-yours { background: linear-gradient(120deg, #FFC24B, #F59E0B); }
-.vseg:hover { filter: brightness(1.08); transform: translateY(-1px); }
+.vseg:hover { filter: brightness(1.08); transform: translateY(-2px); box-shadow: 0 8px 18px rgba(0, 0, 0, 0.35); }
 .vseg[aria-pressed="true"] {
   transform: translateY(-3px);
   box-shadow: 0 0 0 2px #FFFFFF, 0 10px 22px rgba(0, 0, 0, 0.4);
@@ -449,8 +478,24 @@ h3 {
   justify-content: space-between;
   align-items: flex-end;
   gap: 10px;
+  flex-wrap: wrap;
 }
-.sparkline { display: block; flex: none; }
+.sparkline { display: block; flex: none; max-width: 100%; }
+.spark-line { transition: stroke-width 0.2s ease; }
+.spark-area { transition: opacity 0.2s ease; }
+.spark-dot { transition: r 0.2s ease; }
+
+/* On a KPI card the sparkline answers first: the line thickens, the
+   area deepens, the end dot grows, and the delta chip brightens. */
+@media (hover: hover) {
+  .kpi:hover .spark-line { stroke-width: 3; }
+  .kpi:hover .spark-area { opacity: 0.85; }
+  .kpi:hover .spark-dot { r: 3.6; }
+  .kpi:hover .delta { filter: brightness(1.25); }
+  .kpi:hover .icon-tile { filter: brightness(1.18); }
+}
+.delta { transition: filter 0.2s ease; }
+.kpi .icon-tile { transition: filter 0.2s ease; }
 
 .delta {
   display: inline-flex;
@@ -497,6 +542,14 @@ h3 {
   transition: background 0.15s ease;
 }
 .cat-bar-row:hover { background: rgba(255, 255, 255, 0.03); }
+.cat-bar-row:focus-visible { background: rgba(255, 255, 255, 0.03); }
+.cat-bar-fill { transition: filter 0.2s ease; }
+.cat-tick { transition: box-shadow 0.2s ease; }
+@media (hover: hover) {
+  .cat-bar-row:hover .cat-bar-fill { filter: brightness(1.2) saturate(1.15); }
+  .cat-bar-row:hover .cat-tick { box-shadow: 0 0 7px rgba(255, 255, 255, 0.65); }
+}
+.cat-bar-row:focus-visible .cat-bar-fill { filter: brightness(1.2) saturate(1.15); }
 
 .cat-id { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .cat-name { font-size: 14px; font-weight: 600; white-space: nowrap; }
@@ -593,7 +646,10 @@ tr.paid .bill-name { color: var(--muted); text-decoration: line-through; }
 .goal-flex { display: flex; align-items: center; gap: 18px; }
 .goal-ring { flex: none; }
 .goal-ring text { fill: var(--text); font-weight: 800; }
-.ring-arc { filter: drop-shadow(0 0 6px rgba(255, 170, 60, 0.35)); }
+.ring-arc { filter: drop-shadow(0 0 6px rgba(255, 170, 60, 0.35)); transition: filter 0.2s ease; }
+.goal-ring[data-tip] { cursor: pointer; }
+.goal-ring[data-tip]:hover .ring-arc,
+.goal-ring[data-tip]:focus-visible .ring-arc { filter: drop-shadow(0 0 11px rgba(255, 170, 60, 0.7)); }
 
 .mini-goals { display: grid; gap: 14px; margin-top: 18px; }
 .mini-goal-head {
@@ -613,6 +669,14 @@ tr.paid .bill-name { color: var(--muted); text-decoration: line-through; }
   border: 1px solid var(--line);
   border-radius: 16px;
   background: rgba(255, 255, 255, 0.03);
+  transition: transform 0.2s ease, border-color 0.2s ease, background 0.2s ease;
+}
+@media (hover: hover) {
+  .account:hover {
+    transform: translateY(-2px);
+    border-color: rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.045);
+  }
 }
 .account-head {
   display: flex;
@@ -811,12 +875,72 @@ button.danger {
 .bucket-verdict { margin: 7px 0 0; color: var(--soft); font-size: 13.5px; }
 .bucket-verdict.over { color: var(--bad); font-weight: 600; }
 
+/* ---------------- Chart interaction ---------------- */
+
+/* The pace graph takes a pointer: a crosshair follows the day under
+   the cursor, with a dot on each line. Keyboard arrows walk the same
+   crosshair day by day. */
+.pace-graph { cursor: crosshair; }
+.pace-graph:focus-visible { outline: 2px solid var(--ember-a); outline-offset: 3px; border-radius: 8px; }
+.pace-cross { opacity: 0; transition: opacity 0.15s ease; pointer-events: none; }
+.pace-cross.on { opacity: 1; }
+.pace-cross-line { stroke: rgba(255, 255, 255, 0.35); stroke-width: 1; stroke-dasharray: 3 3; }
+
+/* Month bars: the pair under the pointer stays lit, the rest step
+   back. The same happens for the pair reached by keyboard. */
+.month-chart rect { transition: opacity 0.2s ease, filter 0.2s ease; cursor: pointer; }
+@media (hover: hover) {
+  .month-chart:hover rect { opacity: 0.45; }
+  .month-chart rect:hover { opacity: 1; filter: brightness(1.18); }
+}
+.month-chart:focus-within rect { opacity: 0.45; }
+.month-chart rect:focus-visible { opacity: 1; filter: brightness(1.18); outline: none; }
+
+/* Sankey: one flow at a time. Hovering or focusing a ribbon lifts it
+   out of the bundle while the others dim. */
+.sankey path { transition: opacity 0.2s ease; cursor: pointer; }
+.sankey rect { cursor: pointer; }
+@media (hover: hover) {
+  .sankey:hover path { opacity: 0.15; }
+  .sankey path:hover { opacity: 0.9; }
+}
+.sankey:focus-within path { opacity: 0.15; }
+.sankey path:focus-visible { opacity: 0.9; outline: none; }
+
+/* One tooltip for every chart, in the same glass and gradient system
+   as the cards: a dark glass panel with an ember hairline on top. */
+.chart-tip {
+  position: fixed;
+  z-index: 50;
+  pointer-events: none;
+  max-width: 280px;
+  padding: 10px 12px;
+  background: rgba(27, 34, 51, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 12px;
+  box-shadow: inset 0 1px 0 rgba(255, 194, 75, 0.35), 0 14px 34px rgba(0, 0, 0, 0.5);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  color: var(--text);
+  font-size: 12.5px;
+  line-height: 1.5;
+  opacity: 0;
+  transform: translateY(3px);
+  transition: opacity 0.15s ease, transform 0.15s ease;
+}
+.chart-tip.show { opacity: 1; transform: translateY(0); }
+.chart-tip .tip-title { margin-bottom: 2px; font-size: 13px; font-weight: 800; }
+.chart-tip .tip-row { color: var(--soft); white-space: nowrap; }
+.chart-tip .tip-row strong { color: var(--text); font-weight: 700; }
+.chart-tip .tip-good { color: var(--good); font-weight: 700; }
+.chart-tip .tip-bad { color: var(--bad); font-weight: 700; }
+
 /* ---------------- Footer ---------------- */
 
 .site-footer {
-  max-width: 1240px;
+  max-width: 1600px;
   margin: 0 auto;
-  padding: 20px;
+  padding: 20px clamp(16px, 2.5vw, 40px);
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
@@ -862,4 +986,9 @@ button.danger {
   }
   .pace-line { stroke-dashoffset: 0; }
   .cat-bar-fill { width: var(--w); }
+  /* Hover still brightens, but nothing lifts or slides. */
+  .cell:hover, .spread > section:hover, .account:hover,
+  .vseg:hover, .vseg[aria-pressed="true"], .vseg[aria-pressed="true"]:hover,
+  button:hover { transform: none; }
+  .chart-tip { transform: none; }
 }

@@ -45,6 +45,84 @@ function dueNote(bill) {
   return "";
 }
 
+/* ---------------- Chart tooltip ---------------- */
+
+// One glass tooltip serves every chart. Elements carry data-tip as
+// "Title|row|row"; the pace graph builds richer HTML itself. The
+// listeners live on the document, so they survive every re-render.
+let tipEl = null;
+
+function ensureTip() {
+  if (!tipEl) {
+    tipEl = document.createElement("div");
+    tipEl.className = "chart-tip";
+    tipEl.setAttribute("role", "tooltip");
+    document.body.appendChild(tipEl);
+  }
+  return tipEl;
+}
+
+function positionTip(x, y) {
+  const el = ensureTip();
+  const pad = 14;
+  const w = el.offsetWidth, h = el.offsetHeight;
+  let left = x + pad, top = y + pad;
+  if (left + w > window.innerWidth - 8) left = x - w - pad;
+  if (top + h > window.innerHeight - 8) top = y - h - pad;
+  el.style.left = Math.max(8, left) + "px";
+  el.style.top = Math.max(8, top) + "px";
+}
+
+function showTip(html, x, y) {
+  const el = ensureTip();
+  el.innerHTML = html;
+  el.classList.add("show");
+  positionTip(x, y);
+}
+
+function hideTip() {
+  if (tipEl) tipEl.classList.remove("show");
+}
+
+function tipHtml(text) {
+  const parts = String(text).split("|");
+  const title = parts.shift();
+  return `<div class="tip-title">${esc(title)}</div>` +
+    parts.map((p) => `<div class="tip-row">${esc(p)}</div>`).join("");
+}
+
+function tipTarget(event) {
+  return event.target && event.target.closest ? event.target.closest("[data-tip]") : null;
+}
+
+document.addEventListener("pointerover", (event) => {
+  const t = tipTarget(event);
+  if (t) showTip(tipHtml(t.dataset.tip), event.clientX, event.clientY);
+});
+document.addEventListener("pointermove", (event) => {
+  const t = tipTarget(event);
+  if (!t) return;
+  // Re-show after a scroll hid the tip under a stationary pointer.
+  if (!tipEl || !tipEl.classList.contains("show")) showTip(tipHtml(t.dataset.tip), event.clientX, event.clientY);
+  else positionTip(event.clientX, event.clientY);
+});
+document.addEventListener("pointerout", (event) => {
+  const t = tipTarget(event);
+  if (t && !t.contains(event.relatedTarget)) hideTip();
+});
+document.addEventListener("focusin", (event) => {
+  const t = tipTarget(event);
+  if (t) {
+    const r = t.getBoundingClientRect();
+    showTip(tipHtml(t.dataset.tip), r.left, r.bottom);
+  }
+});
+document.addEventListener("focusout", (event) => {
+  if (tipTarget(event)) hideTip();
+});
+window.addEventListener("scroll", hideTip, { passive: true, capture: true });
+window.addEventListener("hashchange", hideTip);
+
 /* ---------------- The month (dashboard) ---------------- */
 
 // The one-bar segment the reader picked. "Still yours" is the answer the
@@ -342,7 +420,7 @@ export function dashboardView() {
     <section class="cell span-5" aria-label="Closest goal">
       <p class="cell-label">Closest goal</p>
       ${nearestGoal ? `<div class="goal-flex">
-        ${goalRing(nearestPct, nearestMark.a, nearestMark.b)}
+        ${goalRing(nearestPct, nearestMark.a, nearestMark.b, `${nearestGoal.name.replace(/[|"]/g, "")}|${money(nearestGoal.saved)} of ${money(nearestGoal.target)}|${money(Math.max(0, nearestGoal.target - nearestGoal.saved))} to go · ${Math.round(nearestPct)}% saved`)}
         <div>
           <p class="cell-title">${esc(nearestGoal.name)}</p>
           <p class="cell-metric">${money(nearestGoal.saved)} <small>of ${money(nearestGoal.target)}</small></p>
@@ -392,10 +470,72 @@ export function bindDashboard() {
 // The pace graph, month chart and Sankey are drawn at the pixel width
 // of their container, so their labels stay the same size on a phone as
 // on a desktop. Called after every render and on window resize.
+// Crosshair wiring for the pace graph: the pointer picks the nearest
+// day, arrow keys walk it day by day. The tooltip reads the day back:
+// spent so far, even pace, and the gap between them.
+function wirePace(wrap) {
+  const svg = wrap.querySelector(".pace-graph");
+  if (!svg || !svg.dataset.pace) return;
+  const d = JSON.parse(svg.dataset.pace);
+  const cross = svg.querySelector(".pace-cross");
+  const line = svg.querySelector(".pace-cross-line");
+  const dotA = svg.querySelector(".pace-cross-actual");
+  const dotI = svg.querySelector(".pace-cross-ideal");
+  const x = (day) => d.padL + (day / d.dim) * d.plotW;
+  const y = (val) => d.padT + d.plotH - (val / d.maxY) * d.plotH;
+  let curDay = d.today;
+  const show = (day, cx, cy) => {
+    day = Math.max(1, Math.min(d.today, Math.round(day)));
+    curDay = day;
+    const pt = d.pts[day - 1];
+    const spent = pt ? pt[1] : 0;
+    const ideal = d.income * (day / d.dim);
+    const gap = ideal - spent;
+    const px = x(day).toFixed(1);
+    line.setAttribute("x1", px);
+    line.setAttribute("x2", px);
+    dotA.setAttribute("cx", px);
+    dotA.setAttribute("cy", y(spent).toFixed(1));
+    dotI.setAttribute("cx", px);
+    dotI.setAttribute("cy", y(ideal).toFixed(1));
+    cross.classList.add("on");
+    const verdict = gap >= 0
+      ? `<span class="tip-good">Under pace by ${money(gap)}</span>`
+      : `<span class="tip-bad">Ahead of pace by ${money(-gap)}</span>`;
+    showTip(
+      `<div class="tip-title">Nov ${day} · day ${day} of ${d.dim}</div>` +
+      `<div class="tip-row">Spent so far <strong>${money(spent)}</strong></div>` +
+      `<div class="tip-row">Even pace <strong>${money(ideal)}</strong></div>` +
+      `<div class="tip-row">${verdict}</div>`,
+      cx, cy
+    );
+  };
+  const hide = () => { cross.classList.remove("on"); hideTip(); };
+  svg.addEventListener("pointermove", (event) => {
+    const r = svg.getBoundingClientRect();
+    const sx = (event.clientX - r.left) * (d.w / r.width);
+    show(((sx - d.padL) / d.plotW) * d.dim, event.clientX, event.clientY);
+  });
+  svg.addEventListener("pointerleave", hide);
+  svg.addEventListener("focus", () => {
+    const r = svg.getBoundingClientRect();
+    show(curDay, r.left + (x(curDay) / d.w) * r.width, r.top + 30);
+  });
+  svg.addEventListener("blur", hide);
+  svg.addEventListener("keydown", (event) => {
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    event.preventDefault();
+    const r = svg.getBoundingClientRect();
+    const next = Math.max(1, Math.min(d.today, curDay + (event.key === "ArrowRight" ? 1 : -1)));
+    show(next, r.left + (x(next) / d.w) * r.width, r.top + 30);
+  });
+}
+
 export function fitCharts() {
   const pace = document.querySelector(".pace-wrap");
   if (pace) {
     pace.innerHTML = paceGraph(state.expenses, state.income, TODAY, DAYS_IN_MONTH, Math.max(280, Math.floor(pace.clientWidth)));
+    wirePace(pace);
   }
   const month = document.querySelector(".month-wrap");
   if (month) {
