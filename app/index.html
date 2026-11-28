@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HearthLedger — Household Budget</title>
+<meta name="description" content="HearthLedger is a household budget site: dashboard, 50/30/20 planner, expense tracker, bills, savings goals and a debt payoff calculator.">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="main.js"></script>
+</head>
+<body>
+<header class="site-header">
+  <a class="brand" href="#/dashboard" aria-label="HearthLedger home">
+    <span class="brand-mark" aria-hidden="true"></span>
+    <span class="brand-name">HearthLedger</span>
+  </a>
+  <nav class="site-nav" aria-label="Budget sections">
+    <a href="#/dashboard" data-nav="dashboard">Dashboard</a>
+    <a href="#/plan" data-nav="plan">Budget Plan</a>
+    <a href="#/expenses" data-nav="expenses">Expenses</a>
+    <a href="#/bills" data-nav="bills">Bills</a>
+    <a href="#/goals" data-nav="goals">Goals</a>
+    <a href="#/debt" data-nav="debt">Debt Payoff</a>
+  </nav>
+</header>
+<main id="app" class="page"></main>
+<footer class="site-footer">
+  <p>HearthLedger keeps your household money in one place. Figures are stored only in this browser.</p>
+</footer>
+</body>
+</html>
