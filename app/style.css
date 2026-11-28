@@ -57,6 +57,8 @@ a { color: var(--teal); }
 .grid { display: grid; gap: 16px; }
 .grid-stats { grid-template-columns: repeat(4, 1fr); }
 .grid-two { grid-template-columns: 1.15fr .85fr; }
+.grid-wide-right { grid-template-columns: .85fr 1.15fr; }
+td.date { white-space: nowrap; }
 .grid-three { grid-template-columns: repeat(3, 1fr); }
 
 .card {
@@ -122,7 +124,7 @@ tr.paid td { color: var(--muted); text-decoration: line-through; }
 
 @media (max-width: 760px) {
   .grid-stats { grid-template-columns: 1fr 1fr; }
-  .grid-two, .grid-three { grid-template-columns: 1fr; }
+  .grid-two, .grid-three, .grid-wide-right { grid-template-columns: 1fr; }
   .site-nav { margin-left: 0; }
   h1 { font-size: 25px; }
   .stat-value { font-size: 24px; }

@@ -75,7 +75,7 @@ export function dashboardView() {
 export function planView() {
   const buckets = spentByBucket();
   const targets = { needs: 50, wants: 30, savings: 20 };
-  const labels = { needs: "Needs — housing, food, bills", wants: "Wants — fun and extras", savings: "Savings & debt" };
+  const labels = { needs: "Needs", wants: "Wants", savings: "Savings & debt" };
   const colors = { needs: "#0f5257", wants: "#e0a32e", savings: "#2e7d4f" };
   const rows = Object.keys(targets).map((key) => {
     const actual = buckets[key];
@@ -159,7 +159,7 @@ export function expensesView() {
       </tr>`;
     }
     return `<tr>
-      <td>${esc(e.name)}</td><td>${e.date}</td>
+      <td>${esc(e.name)}</td><td class="date">${e.date}</td>
       <td><span class="dot" style="background:${categoryById(e.category).color};display:inline-block"></span> ${categoryById(e.category).label}</td>
       <td class="num">${money(e.amount)}</td>
       <td class="row-actions"><button class="small ghost" data-edit="${e.id}">Edit</button><button class="small danger" data-del="${e.id}">Delete</button></td>
@@ -169,7 +169,7 @@ export function expensesView() {
     `<tr><td><span class="dot" style="background:${s.category.color};display:inline-block"></span> ${s.category.label}</td><td class="num">${money(s.amount)}</td></tr>`).join("");
   return `
     ${head("Expense tracker", "Log what the household spends, fix mistakes, and watch each category add up. Everything is saved in your browser.")}
-    <div class="grid grid-two">
+    <div class="grid grid-wide-right">
       <section class="card">
         <h2>Add an expense</h2>
         <label for="new-name">What was it?</label>
