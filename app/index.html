@@ -4,28 +4,29 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>HearthLedger — Household Budget</title>
-<meta name="description" content="HearthLedger is a household budget site: dashboard, 50/30/20 planner, expense tracker, bills, savings goals and a debt payoff calculator.">
+<meta name="description" content="HearthLedger is a household budget site kept like an account book: the month's balance, a 50/30/20 plan, expense entries, bills, savings goals and a debt payoff calculator.">
 <link rel="stylesheet" href="style.css">
 <script type="module" src="main.js"></script>
 </head>
 <body>
-<header class="site-header">
-  <a class="brand" href="#/dashboard" aria-label="HearthLedger home">
-    <span class="brand-mark" aria-hidden="true"></span>
-    <span class="brand-name">HearthLedger</span>
-  </a>
+<header class="masthead">
+  <div class="masthead-top">
+    <a class="brand" href="#/dashboard">HearthLedger</a>
+    <p class="masthead-sub">The Rivera household account book, November 2026</p>
+  </div>
+  <hr class="double-rule">
   <nav class="site-nav" aria-label="Budget sections">
-    <a href="#/dashboard" data-nav="dashboard">Dashboard</a>
-    <a href="#/plan" data-nav="plan">Budget Plan</a>
-    <a href="#/expenses" data-nav="expenses">Expenses</a>
+    <a href="#/dashboard" data-nav="dashboard">The month</a>
+    <a href="#/plan" data-nav="plan">Budget plan</a>
+    <a href="#/expenses" data-nav="expenses">Entries</a>
     <a href="#/bills" data-nav="bills">Bills</a>
-    <a href="#/goals" data-nav="goals">Goals</a>
-    <a href="#/debt" data-nav="debt">Debt Payoff</a>
+    <a href="#/goals" data-nav="goals">Savings</a>
+    <a href="#/debt" data-nav="debt">Debt payoff</a>
   </nav>
 </header>
-<main id="app" class="page"></main>
+<main id="app" class="book"></main>
 <footer class="site-footer">
-  <p>HearthLedger keeps your household money in one place. Figures are stored only in this browser.</p>
+  <p>Kept by hand, added up honestly. Every figure stays in this browser and nowhere else.</p>
 </footer>
 </body>
 </html>

@@ -1,47 +1,55 @@
-// Charts drawn as inline SVG: a category donut and an income-vs-spending
-// bar chart. No library, no network — just geometry.
+// Charts drawn for the account book: ruled category bars, a monthly
+// income-against-spending chart, and progress drawn as a ruled line.
+// Plain SVG and divs — no library, no network.
 
-function polar(cx, cy, r, angleDeg) {
-  const rad = ((angleDeg - 90) * Math.PI) / 180;
-  return [cx + r * Math.cos(rad), cy + r * Math.sin(rad)];
-}
+import { money } from "./store.js";
 
-export function donutChart(slices, size) {
+// Horizontal bars, one per category, longest first. Each row reads like a
+// ledger line: the name, the bar, then the amount and its share of spending.
+export function categoryBars(slices) {
   const total = slices.reduce((sum, s) => sum + s.amount, 0);
-  const cx = size / 2, cy = size / 2, r = size / 2 - 6, inner = r * 0.58;
-  if (!total) return "<p class='muted'>No spending recorded yet.</p>";
-  let angle = 0;
-  const paths = slices.map((s) => {
-    const sweep = (s.amount / total) * 360;
-    const [x1, y1] = polar(cx, cy, r, angle);
-    const [x2, y2] = polar(cx, cy, r, angle + sweep);
-    const [x3, y3] = polar(cx, cy, inner, angle + sweep);
-    const [x4, y4] = polar(cx, cy, inner, angle);
-    const large = sweep > 180 ? 1 : 0;
-    angle += sweep;
-    return `<path d="M ${x1} ${y1} A ${r} ${r} 0 ${large} 1 ${x2} ${y2} L ${x3} ${y3} A ${inner} ${inner} 0 ${large} 0 ${x4} ${y4} Z" fill="${s.category.color}"><title>${s.category.label}</title></path>`;
+  if (!total) return "<p class='empty-note'>No entries yet this month. Add the first one on the Entries page.</p>";
+  const max = Math.max(...slices.map((s) => s.amount));
+  const rows = slices.map((s) => {
+    const width = Math.max(1.5, (s.amount / max) * 100);
+    const share = Math.round((s.amount / total) * 100);
+    return `<div class="cat-bar-row">
+      <span class="cat-name">${s.category.label}</span>
+      <span class="cat-bar-track"><span class="cat-bar-fill" style="display:block;width:${width}%;background:${s.category.color}"></span></span>
+      <span class="cat-amt">${money(s.amount)} <span class="cat-share">${share}%</span></span>
+    </div>`;
   }).join("");
-  return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" role="img" aria-label="Spending by category">${paths}</svg>`;
+  return `<div class="cat-bars" role="img" aria-label="Spending by category, ${money(total)} in total">${rows}</div>`;
 }
 
-export function barChart(rows, width, height) {
+// Paired bars per month: income in ink, spending in brass, with the month's
+// surplus (or shortfall, in red ink) written underneath each pair.
+export function monthChart(rows) {
+  const width = 460, height = 216, base = 168;
   const max = Math.max(...rows.map((r) => Math.max(r.income, r.spent)), 1);
   const slot = width / rows.length;
-  const barW = Math.min(22, slot / 3);
-  const base = height - 22;
+  const barW = Math.min(20, slot / 3.4);
+  const ink = "#1f2739", brass = "#a98d4f", red = "#7a1e26";
   const bars = rows.map((r, i) => {
     const x = i * slot + slot / 2;
-    const ih = (r.income / max) * (height - 34);
-    const sh = (r.spent / max) * (height - 34);
+    const ih = (r.income / max) * (base - 18);
+    const sh = (r.spent / max) * (base - 18);
+    const surplus = r.income - r.spent;
+    const surplusText = (surplus >= 0 ? "+" : "−") + "$" + Math.abs(Math.round(surplus)).toLocaleString("en-US");
     return `
-      <rect x="${x - barW - 2}" y="${base - ih}" width="${barW}" height="${ih}" rx="3" fill="#0f5257"><title>${r.month} income</title></rect>
-      <rect x="${x + 2}" y="${base - sh}" width="${barW}" height="${sh}" rx="3" fill="#e0a32e"><title>${r.month} spent</title></rect>
-      <text x="${x}" y="${height - 6}" text-anchor="middle" font-size="11" fill="#6b7a72">${r.month}</text>`;
+      <rect x="${(x - barW - 1.5).toFixed(1)}" y="${(base - ih).toFixed(1)}" width="${barW}" height="${ih.toFixed(1)}" fill="${ink}"><title>${r.month} income ${money(r.income)}</title></rect>
+      <rect x="${(x + 1.5).toFixed(1)}" y="${(base - sh).toFixed(1)}" width="${barW}" height="${sh.toFixed(1)}" fill="${brass}"><title>${r.month} spent ${money(r.spent)}</title></rect>
+      <text x="${x}" y="${base + 17}" text-anchor="middle" font-size="11.5" fill="#4c5670">${r.month}</text>
+      <text x="${x}" y="${base + 34}" text-anchor="middle" font-size="11.5" font-family="Georgia, 'Times New Roman', serif" fill="${surplus >= 0 ? ink : red}">${surplusText}</text>`;
   }).join("");
-  return `<svg width="100%" viewBox="0 0 ${width} ${height}" role="img" aria-label="Income versus spending by month">${bars}<line x1="0" y1="${base}" x2="${width}" y2="${base}" stroke="#e6ddcb"/></svg>`;
+  return `<svg class="month-chart" viewBox="0 0 ${width} ${height}" role="img" aria-label="Income against spending, June to November, with each month's surplus written below">${bars}<line x1="0" y1="${base}" x2="${width}" y2="${base}" stroke="#bfae86" stroke-width="1"/></svg>
+  <div class="chart-legend"><span><span class="swatch" style="background:${ink}"></span>Income</span><span><span class="swatch" style="background:${brass}"></span>Spent</span><span>Figure under each month: what was left over</span></div>`;
 }
 
-export function progressBar(percent, color) {
+// Progress drawn as a ruled line filled with ink. When a target tick is
+// given (a percentage of the track), a red tick marks where the target sits.
+export function progressRule(percent, { over = false, tickAt = null } = {}) {
   const clamped = Math.max(0, Math.min(100, percent));
-  return `<div class="bar"><span style="width:${clamped}%;background:${color}"></span></div>`;
+  const tick = tickAt === null ? "" : `<span class="progress-tick" style="left:${Math.max(0, Math.min(100, tickAt))}%"></span>`;
+  return `<div class="progress"><div class="progress-track"><div class="progress-fill${over ? " over" : ""}" style="width:${clamped}%"></div>${tick}</div></div>`;
 }

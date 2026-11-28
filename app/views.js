@@ -1,13 +1,16 @@
-// Section views: each returns the HTML for one page of the site, and the
-// matching bind function wires its controls. Every figure comes from the
-// store, so edits on one page show up on all the others.
+// Section views for the account book: each returns the HTML for one page,
+// and the matching bind function wires its controls. Every figure comes
+// from the store, so an entry written on one page shows up on all the others.
 
 import { CATEGORIES, categoryById } from "./data.js";
 import {
   state, save, nextId, money, totalSpent, spentByCategory, spentByBucket,
   savingsRate, billsTotal, unpaidBillsTotal,
 } from "./store.js";
-import { donutChart, barChart, progressBar } from "./charts.js";
+import { categoryBars, monthChart, progressRule } from "./charts.js";
+
+// The book's present day: the seed figures run to late November 2026.
+const TODAY = 28;
 
 function esc(text) {
   return String(text ?? "").replace(/[&<>"']/g, (ch) => ({
@@ -15,59 +18,126 @@ function esc(text) {
   }[ch]));
 }
 
+function fmtDate(iso) {
+  const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const [y, m, d] = String(iso).split("-").map(Number);
+  if (!y || !m || !d) return iso;
+  return `${d} ${months[m - 1]}`;
+}
+
 function head(title, lede) {
   return `<div class="page-head"><h1>${title}</h1><p class="lede">${lede}</p></div>`;
 }
 
-/* ---------------- Dashboard ---------------- */
+function dueNote(bill) {
+  if (bill.paid) return "";
+  if (bill.dueDay < TODAY) return ` <span class="due-soon">overdue</span>`;
+  if (bill.dueDay - TODAY <= 3) return ` <span class="due-soon">due soon</span>`;
+  return "";
+}
+
+/* ---------------- The month (dashboard) ---------------- */
 
 export function dashboardView() {
   const spent = totalSpent();
+  const unpaid = unpaidBillsTotal();
   const left = state.income - spent;
+  const balance = left - unpaid;
   const rate = Math.round(savingsRate() * 100);
-  const slices = spentByCategory();
-  const legend = slices.map((s) =>
-    `<li><span class="dot" style="background:${s.category.color}"></span>${s.category.label}<span class="amt">${money(s.amount)}</span></li>`
-  ).join("");
+  const inBlack = left >= 0;
+
+  const verdictWord = inBlack
+    ? `The household is <strong>in the black</strong>. Income of ${money(state.income)} against ${money(spent)} spent so far; after the ${money(unpaid)} of bills still due, ${money(balance)} remains for the rest of the month.`
+    : `The household is <strong>in the red</strong>. Spending of ${money(spent)} has passed income of ${money(state.income)} by ${money(-left)}, with ${money(unpaid)} of bills still due.`;
+
+  const latest = [...state.expenses].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 6)
+    .map((e) => `<tr><td class="date">${fmtDate(e.date)}</td><td>${esc(e.name)}</td><td>${categoryById(e.category).label}</td><td class="num">${money(e.amount)}</td></tr>`).join("");
+
+  // Marginalia: what needs attention, written as notes in the margin.
+  const notes = [];
+  const overdue = state.bills.filter((b) => !b.paid && b.dueDay < TODAY);
+  const dueSoon = state.bills.filter((b) => !b.paid && b.dueDay >= TODAY && b.dueDay - TODAY <= 3);
+  for (const b of [...overdue, ...dueSoon].sort((a, b) => a.dueDay - b.dueDay)) {
+    notes.push(`<div class="note-item"><p><span class="note-amt">${money(b.amount)}</span> — ${esc(b.name)}, ${b.dueDay < TODAY ? `was due on day ${b.dueDay} and is still unpaid` : `due on day ${b.dueDay}`}. <a href="#/bills">Bills page</a></p></div>`);
+  }
+  const buckets = spentByBucket();
+  const targets = { needs: 50, wants: 30, savings: 20 };
+  const bucketNames = { needs: "Needs", wants: "Wants", savings: "Savings & debt" };
+  const overBuckets = Object.keys(targets).filter((k) => buckets[k] > (state.income * targets[k]) / 100);
+  if (overBuckets.length) {
+    for (const k of overBuckets) {
+      const overBy = buckets[k] - (state.income * targets[k]) / 100;
+      notes.push(`<div class="note-item"><p><strong>${bucketNames[k]}</strong> are ${money(overBy)} past the ${targets[k]}% line of the plan. <a href="#/plan">Budget plan</a></p></div>`);
+    }
+  } else {
+    notes.push(`<div class="note-item"><p>All three buckets sit inside the 50/30/20 plan this month. <a href="#/plan">Budget plan</a></p></div>`);
+  }
+  const nearest = [...state.goals].sort((a, b) => (b.saved / b.target) - (a.saved / a.target))[0];
+  if (nearest) {
+    const pct = Math.round((nearest.saved / nearest.target) * 100);
+    notes.push(`<div class="note-item"><p><strong>${esc(nearest.name)}</strong> is ${pct}% saved — ${money(Math.max(0, nearest.target - nearest.saved))} to go. <a href="#/goals">Savings page</a></p></div>`);
+  }
+  notes.push(`<div class="note-item"><p>Savings rate is <span class="note-amt">${rate}%</span> of income; the plan asks for 20%.</p></div>`);
+
   const months = [...state.history, { month: "Nov", income: state.income, spent: Math.round(spent) }];
-  const upcoming = [...state.bills].filter((b) => !b.paid).sort((a, b) => a.dueDay - b.dueDay).slice(0, 4)
-    .map((b) => `<tr><td>${esc(b.name)}</td><td>Day ${b.dueDay}</td><td class="num">${money(b.amount)}</td></tr>`).join("");
-  const topGoals = state.goals.map((g) => `
-    <div class="goal">
-      <div class="goal-head"><strong>${esc(g.name)}</strong><span>${money(g.saved)} of ${money(g.target)}</span></div>
-      ${progressBar((g.saved / g.target) * 100, "#2e7d4f")}
-    </div>`).join("");
-  return `
-    ${head("November at a glance", "The Rivera household's money this month: what came in, where it went, and what is still to pay.")}
-    <div class="grid grid-stats">
-      <section class="card"><div class="stat-label">Monthly income</div><div class="stat-value">${money(state.income)}</div><div class="stat-note">Two salaries, paid on the 1st</div></section>
-      <section class="card"><div class="stat-label">Spent so far</div><div class="stat-value">${money(spent)}</div><div class="stat-note">${state.expenses.length} entries logged</div></section>
-      <section class="card"><div class="stat-label">Left this month</div><div class="stat-value ${left >= 0 ? "good" : "warn"}">${money(left)}</div><div class="stat-note">${money(unpaidBillsTotal())} of bills still due</div></section>
-      <section class="card"><div class="stat-label">Savings rate</div><div class="stat-value">${rate}%</div><div class="stat-note">Target: 20% of income</div></section>
-    </div>
-    <div class="grid grid-two" style="margin-top:16px">
-      <section class="card">
-        <h2>Where the money went</h2>
-        <div class="chart-wrap">${donutChart(slices, 190)}<ul class="legend">${legend}</ul></div>
-      </section>
-      <section class="card">
-        <h2>Income vs spending</h2>
-        ${barChart(months, 420, 210)}
-        <p class="muted"><span class="dot" style="background:#0f5257;display:inline-block"></span> Income &nbsp; <span class="dot" style="background:#e0a32e;display:inline-block"></span> Spent — last six months.</p>
-      </section>
-    </div>
-    <div class="grid grid-two" style="margin-top:16px">
-      <section class="card">
-        <h2>Next bills due</h2>
-        <table><thead><tr><th>Bill</th><th>Due</th><th class="num">Amount</th></tr></thead><tbody>${upcoming}</tbody></table>
-        <p><a href="#/bills">See all bills</a></p>
-      </section>
-      <section class="card">
-        <h2>Savings goals</h2>
-        ${topGoals}
-        <p><a href="#/goals">Manage goals</a></p>
-      </section>
+  const accounts = state.goals.map((g) => {
+    const pct = Math.min(100, Math.round((g.saved / g.target) * 100));
+    return `<div class="account">
+      <div class="account-head"><span class="account-name">${esc(g.name)}</span><span class="account-fig">${money(g.saved)} of ${money(g.target)} · ${pct}%</span></div>
+      ${progressRule(pct)}
     </div>`;
+  }).join("");
+
+  return `
+    ${head("The month so far", "What came in, what went out, and what is still to pay — the Rivera household, November 2026.")}
+    <div class="verdict">
+      <div>
+        <p class="verdict-line">Balance after spending, November</p>
+        <span class="verdict-figure${inBlack ? "" : " negative"}">${money(left)}</span>
+        <p class="verdict-word">${verdictWord}</p>
+      </div>
+      <table class="statement">
+        <caption>The account in brief</caption>
+        <tr><td>Income</td><td class="num">${money(state.income)}</td></tr>
+        <tr><td>Spent so far (${state.expenses.length} entries)</td><td class="num">${money(spent)}</td></tr>
+        <tr><td>Bills still due</td><td class="num">${money(unpaid)}</td></tr>
+        <tr class="total"><td>Balance</td><td class="num">${money(balance)}</td></tr>
+      </table>
+    </div>
+    <div class="spread">
+      <section>
+        <h2>Latest entries</h2>
+        <p class="block-sub">The most recent lines written in the book.</p>
+        <table class="ledger">
+          <thead><tr><th>Date</th><th>Entry</th><th>Category</th><th class="num">Amount</th></tr></thead>
+          <tbody>${latest}</tbody>
+        </table>
+        <div class="total-line"><span>Spent in November</span><span class="total-fig">${money(spent)}</span></div>
+        <p class="see-all"><a href="#/expenses">All entries</a></p>
+      </section>
+      <aside class="margin-note">
+        <h2>Needs attention</h2>
+        ${notes.join("")}
+      </aside>
+    </div>
+    <div class="spread spread-even">
+      <section>
+        <h3 class="chart-title">Where did November's money go?</h3>
+        <p class="chart-answer">Housing takes the largest share, as it does most months; the rest is spread across food, bills and the savings transfer.</p>
+        ${categoryBars(spentByCategory())}
+      </section>
+      <section>
+        <h3 class="chart-title">Did we live within our means?</h3>
+        <p class="chart-answer">Six months of income against spending. Every month finished with something left over; November is still being written.</p>
+        ${monthChart(months)}
+      </section>
+    </div>
+    <section class="block">
+      <h2>Savings accounts</h2>
+      <p class="block-sub">Three named pots, filled a little at a time.</p>
+      ${accounts}
+      <p class="see-all"><a href="#/goals">Savings page</a></p>
+    </section>`;
 }
 
 /* ---------------- Budget plan (50/30/20) ---------------- */
@@ -76,42 +146,43 @@ export function planView() {
   const buckets = spentByBucket();
   const targets = { needs: 50, wants: 30, savings: 20 };
   const labels = { needs: "Needs", wants: "Wants", savings: "Savings & debt" };
-  const colors = { needs: "#0f5257", wants: "#e0a32e", savings: "#2e7d4f" };
   const rows = Object.keys(targets).map((key) => {
     const actual = buckets[key];
     const targetAmt = (state.income * targets[key]) / 100;
-    const pct = state.income ? Math.round((actual / state.income) * 100) : 0;
+    const share = state.income ? (actual / state.income) * 100 : 0;
     const over = actual > targetAmt;
     return `
-      <div class="split-row">
-        <div class="split-head"><strong>${labels[key]}</strong><span>${money(actual)} of ${money(targetAmt)} (${pct}%, target ${targets[key]}%)</span></div>
-        ${progressBar(state.income ? (actual / state.income) * 100 : 0, over ? "#c65d3b" : colors[key])}
-        <p class="muted">${over ? "Over target by " + money(actual - targetAmt) : "Within target, " + money(targetAmt - actual) + " to spare"}</p>
+      <div class="bucket">
+        <div class="bucket-head"><span class="bucket-name">${labels[key]}</span><span class="bucket-fig">${money(actual)} of ${money(targetAmt)}</span></div>
+        ${progressRule(share, { over, tickAt: targets[key] })}
+        <p class="bucket-verdict${over ? " over" : ""}">${over
+          ? `${money(actual - targetAmt)} past the ${targets[key]}% line — this bucket is over its share of the plan.`
+          : `${Math.round(share)}% of income, inside the ${targets[key]}% line with ${money(targetAmt - actual)} to spare.`}</p>
       </div>`;
   }).join("");
   return `
-    ${head("The 50/30/20 plan", "A simple rule of thumb: half of take-home pay for needs, a third for wants, a fifth for savings and debt. Set your income and see how November compares.")}
-    <div class="grid grid-two">
-      <section class="card">
-        <h2>Your take-home pay</h2>
+    ${head("The 50/30/20 plan", "A rule of thumb worth keeping: half of take-home pay for needs, a third for wants, a fifth for savings and debt. The red tick on each line marks where the plan says spending should stop.")}
+    <div class="spread spread-even">
+      <section>
+        <h2>Take-home pay</h2>
+        <p class="block-sub">Every page of the book works from this figure.</p>
         <label for="income-input">Monthly income after tax ($)</label>
         <input id="income-input" type="number" min="0" step="10" value="${state.income}">
-        <label for="income-range">Slide to try a different income</label>
+        <label for="income-range">Or slide to try another income</label>
         <input id="income-range" type="range" min="1500" max="10000" step="50" value="${state.income}">
-        <p class="muted">Every page of HearthLedger uses this figure, and it is saved in your browser.</p>
-        <table>
-          <thead><tr><th>Bucket</th><th class="num">Target</th><th class="num">Per month</th></tr></thead>
-          <tbody>
-            <tr><td>Needs</td><td class="num">50%</td><td class="num" id="t-needs"></td></tr>
-            <tr><td>Wants</td><td class="num">30%</td><td class="num" id="t-wants"></td></tr>
-            <tr><td>Savings &amp; debt</td><td class="num">20%</td><td class="num" id="t-savings"></td></tr>
-          </tbody>
+        <table class="statement" style="margin-top:18px">
+          <caption>What the plan allows each month</caption>
+          <tr><td>Needs — 50%</td><td class="num" id="t-needs"></td></tr>
+          <tr><td>Wants — 30%</td><td class="num" id="t-wants"></td></tr>
+          <tr><td>Savings &amp; debt — 20%</td><td class="num" id="t-savings"></td></tr>
         </table>
+        <p class="muted" style="margin-top:12px">The figure is kept in this browser, and the whole book re-adds itself around it.</p>
       </section>
-      <section class="card">
+      <section>
         <h2>November against the plan</h2>
+        <p class="block-sub">Each line fills to what was actually spent; the red tick is the plan's limit.</p>
         ${rows}
-        <p class="muted">Housing is the big one for most households. If needs run over 50%, trim wants first and protect the savings slice.</p>
+        <p class="muted" style="margin-top:14px">Housing is the heavy line in most households. When needs run past half, trim wants first and protect the savings fifth — it is the slice that makes next month easier.</p>
       </section>
     </div>`;
 }
@@ -137,7 +208,7 @@ export function bindPlan(rerender) {
   range.addEventListener("change", rerender);
 }
 
-/* ---------------- Expenses ---------------- */
+/* ---------------- Entries (expenses) ---------------- */
 
 let expenseFilter = "all";
 let editingId = null;
@@ -151,46 +222,47 @@ export function expensesView() {
   const rows = list.map((e) => {
     if (e.id === editingId) {
       return `<tr>
-        <td><input id="edit-name" value="${esc(e.name)}"></td>
-        <td><input id="edit-date" type="date" value="${e.date}"></td>
-        <td><select id="edit-cat">${CATEGORIES.map((c) => `<option value="${c.id}" ${c.id === e.category ? "selected" : ""}>${c.label}</option>`).join("")}</select></td>
-        <td class="num"><input id="edit-amount" type="number" min="0" step="0.01" value="${e.amount}"></td>
-        <td class="row-actions"><button class="small" data-save="${e.id}">Save</button><button class="small ghost" data-cancel="1">Cancel</button></td>
+        <td><input id="edit-name" value="${esc(e.name)}" aria-label="Entry name"></td>
+        <td><input id="edit-date" type="date" value="${e.date}" aria-label="Entry date"></td>
+        <td><select id="edit-cat" aria-label="Entry category">${CATEGORIES.map((c) => `<option value="${c.id}" ${c.id === e.category ? "selected" : ""}>${c.label}</option>`).join("")}</select></td>
+        <td class="num"><input id="edit-amount" type="number" min="0" step="0.01" value="${e.amount}" aria-label="Entry amount"></td>
+        <td class="row-actions"><button class="small" data-save="${e.id}">Save</button><button class="quiet small" data-cancel="1">Cancel</button></td>
       </tr>`;
     }
     return `<tr>
-      <td>${esc(e.name)}</td><td class="date">${e.date}</td>
-      <td><span class="dot" style="background:${categoryById(e.category).color};display:inline-block"></span> ${categoryById(e.category).label}</td>
+      <td>${esc(e.name)}</td><td class="date">${fmtDate(e.date)}</td>
+      <td>${categoryById(e.category).label}</td>
       <td class="num">${money(e.amount)}</td>
-      <td class="row-actions"><button class="small ghost" data-edit="${e.id}">Edit</button><button class="small danger" data-del="${e.id}">Delete</button></td>
+      <td class="row-actions"><button class="quiet small" data-edit="${e.id}">Edit</button><button class="danger small" data-del="${e.id}">Delete</button></td>
     </tr>`;
   }).join("");
   const totals = spentByCategory().map((s) =>
-    `<tr><td><span class="dot" style="background:${s.category.color};display:inline-block"></span> ${s.category.label}</td><td class="num">${money(s.amount)}</td></tr>`).join("");
+    `<tr><td>${s.category.label}</td><td class="num">${money(s.amount)}</td></tr>`).join("");
   return `
-    ${head("Expense tracker", "Log what the household spends, fix mistakes, and watch each category add up. Everything is saved in your browser.")}
-    <div class="grid grid-wide-right">
-      <section class="card">
-        <h2>Add an expense</h2>
+    ${head("Expense entries", "Every dollar out, written down as it happens. Add a line, correct a mistake, and the month re-adds itself.")}
+    <div class="spread spread-wide-right">
+      <section>
+        <h2>Write a new entry</h2>
         <label for="new-name">What was it?</label>
         <input id="new-name" placeholder="e.g. Weekly groceries">
         <div class="form-row">
-          <div><label for="new-amount">Amount ($)</label><input id="new-amount" type="number" min="0" step="0.01" placeholder="0.00"></div>
-          <div><label for="new-date">Date</label><input id="new-date" type="date" value="2026-11-28"></div>
+          <div class="field"><label for="new-amount">Amount ($)</label><input id="new-amount" type="number" min="0" step="0.01" placeholder="0.00"></div>
+          <div class="field"><label for="new-date">Date</label><input id="new-date" type="date" value="2026-11-28"></div>
         </div>
         <label for="new-cat">Category</label>
         <select id="new-cat">${CATEGORIES.map((c) => `<option value="${c.id}">${c.label}</option>`).join("")}</select>
-        <button id="add-expense">Add expense</button>
-        <h3 style="margin-top:20px">Totals by category</h3>
-        <table><tbody>${totals}</tbody></table>
+        <button id="add-expense">Add entry</button>
+        <h3 style="margin-top:26px">Totals by category</h3>
+        <table class="ledger"><tbody>${totals}</tbody></table>
+        <div class="total-line"><span>All spending</span><span class="total-fig">${money(totalSpent())}</span></div>
       </section>
-      <section class="card">
-        <h2>November entries <span class="pill">${money(totalSpent())} total</span></h2>
+      <section>
+        <h2>November entries</h2>
         <label for="filter">Show category</label>
         <select id="filter"><option value="all" ${expenseFilter === "all" ? "selected" : ""}>All categories</option>${options}</select>
-        <table>
-          <thead><tr><th>Expense</th><th>Date</th><th>Category</th><th class="num">Amount</th><th></th></tr></thead>
-          <tbody>${rows || `<tr><td colspan="5" class="muted">No entries in this category yet.</td></tr>`}</tbody>
+        <table class="ledger" style="margin-top:12px">
+          <thead><tr><th>Entry</th><th>Date</th><th>Category</th><th class="num">Amount</th><th></th></tr></thead>
+          <tbody>${rows || `<tr><td colspan="5"><span class="empty-note">No entries under this heading yet. Write the first one on the left.</span></td></tr>`}</tbody>
         </table>
       </section>
     </div>`;
@@ -236,36 +308,40 @@ export function bindExpenses(rerender) {
 /* ---------------- Bills ---------------- */
 
 export function billsView() {
-  const today = 28;
   const rows = [...state.bills].sort((a, b) => a.dueDay - b.dueDay).map((b) => `
     <tr class="${b.paid ? "paid" : ""}">
-      <td>${esc(b.name)} ${!b.paid && b.dueDay - today <= 3 && b.dueDay >= today ? `<span class="pill soon">due soon</span>` : ""}</td>
+      <td><span class="bill-name">${esc(b.name)}</span>${b.paid ? `<span class="stamp">Paid</span>` : dueNote(b)}</td>
       <td>Day ${b.dueDay}</td>
       <td class="num">${money(b.amount)}</td>
       <td class="row-actions">
-        <button class="small ${b.paid ? "ghost" : ""}" data-toggle="${b.id}">${b.paid ? "Mark unpaid" : "Mark paid"}</button>
-        <button class="small danger" data-delbill="${b.id}">Delete</button>
+        <button class="quiet small" data-toggle="${b.id}">${b.paid ? "Mark unpaid" : "Mark paid"}</button>
+        <button class="danger small" data-delbill="${b.id}">Delete</button>
       </td>
     </tr>`).join("");
+  const fixedShare = state.income ? Math.round((billsTotal() / state.income) * 100) : 0;
   return `
-    ${head("Bills & subscriptions", "Every regular payment in one list, so nothing lands as a surprise. Tick bills off as they are paid.")}
-    <div class="grid grid-two">
-      <section class="card">
-        <h2>Monthly bills <span class="pill">${money(billsTotal())} / month</span></h2>
-        <table><thead><tr><th>Bill</th><th>Due</th><th class="num">Amount</th><th></th></tr></thead><tbody>${rows}</tbody></table>
-        <p class="muted">Still to pay this month: <strong>${money(unpaidBillsTotal())}</strong>. Fixed bills are ${Math.round((billsTotal() / state.income) * 100)}% of income.</p>
+    ${head("Bills & subscriptions", "Every regular payment in one list, in the order it falls due, so nothing lands as a surprise. Paid bills are struck through and stamped.")}
+    <div class="spread spread-even">
+      <section>
+        <h2>The month's bills</h2>
+        <table class="ledger">
+          <thead><tr><th>Bill</th><th>Due</th><th class="num">Amount</th><th></th></tr></thead>
+          <tbody>${rows}</tbody>
+        </table>
+        <div class="total-line"><span>Still to pay</span><span class="total-fig">${money(unpaidBillsTotal())}</span></div>
+        <p class="muted" style="margin-top:10px">All bills together come to ${money(billsTotal())} a month — ${fixedShare}% of income before a single grocery is bought.</p>
       </section>
-      <section class="card">
+      <section>
         <h2>Add a bill</h2>
         <label for="bill-name">Name</label>
         <input id="bill-name" placeholder="e.g. Car insurance">
         <div class="form-row">
-          <div><label for="bill-amount">Amount ($)</label><input id="bill-amount" type="number" min="0" step="0.01"></div>
-          <div><label for="bill-day">Due day of month</label><input id="bill-day" type="number" min="1" max="31" value="15"></div>
+          <div class="field"><label for="bill-amount">Amount ($)</label><input id="bill-amount" type="number" min="0" step="0.01"></div>
+          <div class="field"><label for="bill-day">Due day of month</label><input id="bill-day" type="number" min="1" max="31" value="15"></div>
         </div>
         <button id="add-bill">Add bill</button>
-        <h3 style="margin-top:20px">Cutting subscriptions</h3>
-        <p class="muted">Streaming, gym and apps are easy to forget. If a subscription went unused this month, cancel it and move the money to a savings goal instead.</p>
+        <h3 style="margin-top:26px">A note on subscriptions</h3>
+        <p class="muted">Streaming, the gym, apps — small lines that are easy to forget and hard to notice. If one went unused this month, cancel it and write the money into a savings account instead. The book will show the difference within a month.</p>
       </section>
     </div>`;
 }
@@ -290,42 +366,45 @@ export function bindBills(rerender) {
   }));
 }
 
-/* ---------------- Goals ---------------- */
+/* ---------------- Savings goals ---------------- */
 
 export function goalsView() {
-  const cards = state.goals.map((g) => {
+  const accounts = state.goals.map((g) => {
     const pct = Math.min(100, Math.round((g.saved / g.target) * 100));
     const left = Math.max(0, g.target - g.saved);
     return `
-      <div class="goal">
-        <div class="goal-head"><strong>${esc(g.name)}</strong><span>${pct}%</span></div>
-        ${progressBar(pct, "#2e7d4f")}
-        <p class="muted">${money(g.saved)} saved of ${money(g.target)} — ${left > 0 ? money(left) + " to go" : "goal reached"}</p>
-        <div class="goal-form">
-          <input type="number" min="0" step="5" placeholder="Add $" data-goal-input="${g.id}" aria-label="Amount to add to ${esc(g.name)}">
+      <div class="account">
+        <div class="account-head"><span class="account-name">${esc(g.name)}</span><span class="account-fig">${money(g.saved)} of ${money(g.target)}</span></div>
+        ${progressRule(pct)}
+        <p class="progress-note">${left > 0 ? `${pct}% saved — ${money(left)} still to find.` : "Fully saved. This account has reached its figure."}</p>
+        <div class="account-form">
+          <div class="field"><label for="add-${g.id}">Add to this account ($)</label><input id="add-${g.id}" type="number" min="0" step="5" placeholder="0" data-goal-input="${g.id}"></div>
           <button class="small" data-goal-add="${g.id}">Add</button>
-          <button class="small danger" data-goal-del="${g.id}">Delete</button>
+          <button class="danger small" data-goal-del="${g.id}">Delete</button>
         </div>
       </div>`;
   }).join("");
   const totalSaved = state.goals.reduce((s, g) => s + g.saved, 0);
   const totalTarget = state.goals.reduce((s, g) => s + g.target, 0);
+  const monthly = Math.max(1, state.income * 0.2);
+  const monthsLeft = Math.max(1, Math.ceil((totalTarget - totalSaved) / monthly));
   return `
-    ${head("Savings goals", "Name what you are saving for and watch the bars fill. Small regular amounts beat occasional big ones.")}
-    <div class="grid grid-two">
-      <section class="card">
-        <h2>Your goals <span class="pill">${money(totalSaved)} of ${money(totalTarget)}</span></h2>
-        ${cards}
+    ${head("Savings goals", "Named pots, filled a little at a time. A goal with a name and a figure behaves better than a vague intention to save.")}
+    <div class="spread spread-even">
+      <section>
+        <h2>The accounts</h2>
+        ${accounts}
+        <div class="total-line"><span>Saved across all goals</span><span class="total-fig">${money(totalSaved)} of ${money(totalTarget)}</span></div>
       </section>
-      <section class="card">
-        <h2>Start a new goal</h2>
-        <label for="goal-name">Goal name</label>
+      <section>
+        <h2>Open a new account</h2>
+        <label for="goal-name">What is it for?</label>
         <input id="goal-name" placeholder="e.g. School fees next term">
         <label for="goal-target">Target amount ($)</label>
         <input id="goal-target" type="number" min="0" step="10" placeholder="1000">
-        <button id="add-goal">Add goal</button>
-        <h3 style="margin-top:20px">How much a month?</h3>
-        <p class="muted">Saving ${money(state.income * 0.2)} a month (20% of income) would finish all current goals in about ${Math.max(1, Math.ceil((totalTarget - totalSaved) / Math.max(1, state.income * 0.2)))} months.</p>
+        <button id="add-goal">Open account</button>
+        <h3 style="margin-top:26px">How long will it take?</h3>
+        <p class="muted">Putting aside ${money(monthly)} a month — the plan's 20% — finishes every open goal in about ${monthsLeft} month${monthsLeft === 1 ? "" : "s"}. Small regular amounts beat occasional large ones, because they survive busy months.</p>
       </section>
     </div>`;
 }
@@ -372,11 +451,17 @@ export function debtView() {
   const boosted = payoff(d.balance, d.apr, d.payment + d.extra);
   const savedMonths = base.months - boosted.months;
   const savedInterest = base.interest - boosted.interest;
+  const neverPays = !isFinite(base.months);
+  const result = neverPays
+    ? `<p class="debt-result">At ${money(d.payment)} a month the payment does not cover the interest, so the balance never falls. The payment must first beat <span class="figure">${money((d.balance * d.apr) / 100 / 12)}</span> a month — the interest alone — before the debt itself shrinks.</p>`
+    : `<p class="debt-result">Paying <strong>${money(d.payment)}</strong> a month clears the debt in <span class="figure">${base.months} months</span>, with ${money(base.interest)} paid in interest along the way.</p>
+       <p class="debt-result">Adding <strong>${money(d.extra)}</strong> more each month clears it in <span class="figure">${boosted.months} months</span>, with ${money(boosted.interest)} of interest.</p>
+       <p class="debt-saved">The extra payment buys freedom <span class="figure">${savedMonths} months</span> sooner and keeps <span class="figure">${money(savedInterest)}</span> out of the bank's hands.</p>`;
   return `
-    ${head("Debt payoff calculator", "See what an extra payment does to a credit card or loan: fewer months in debt and less interest paid to the bank.")}
-    <div class="grid grid-two">
-      <section class="card">
-        <h2>Your debt</h2>
+    ${head("Debt payoff", "What an extra payment is really worth: fewer months in debt, and less of the household's money handed to the bank as interest.")}
+    <div class="spread spread-even">
+      <section>
+        <h2>The debt as it stands</h2>
         <label for="debt-balance">Balance owed ($)</label>
         <input id="debt-balance" type="number" min="0" step="50" value="${d.balance}">
         <label for="debt-apr">Interest rate (APR %)</label>
@@ -385,14 +470,12 @@ export function debtView() {
         <input id="debt-payment" type="number" min="0" step="5" value="${d.payment}">
         <label for="debt-extra">Extra payment each month ($)</label>
         <input id="debt-extra" type="number" min="0" step="5" value="${d.extra}">
-        <p class="muted">Figures update as you type and are saved in your browser.</p>
+        <p class="muted" style="margin-top:12px">Change a figure and the answer is reworked at once. The figures are kept in this browser.</p>
       </section>
-      <section class="card">
+      <section>
         <h2>What the extra payment buys</h2>
-        <p>Paying <strong>${money(d.payment)}</strong> a month clears the debt in <span class="big-result">${base.months} months</span>, with ${money(base.interest)} of interest.</p>
-        <p>Adding <strong>${money(d.extra)}</strong> more clears it in <span class="big-result">${boosted.months} months</span>, with ${money(boosted.interest)} of interest.</p>
-        <p class="good"><strong>${savedMonths} months sooner and ${money(savedInterest)} of interest saved.</strong></p>
-        <p class="muted">Interest is charged monthly on the remaining balance. Paying the highest-rate debt first saves the most.</p>
+        ${result}
+        <p class="muted" style="margin-top:14px">Interest is charged each month on what remains owing. With more than one debt, the extra money does the most good against the highest rate first.</p>
       </section>
     </div>`;
 }

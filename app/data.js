@@ -1,16 +1,17 @@
 // Seed figures for the Rivera household, used the first time the site opens.
 // Every number here is a realistic monthly household figure in dollars.
+// Category colours are muted ink tones, like entries written in different pens.
 
 export const CATEGORIES = [
-  { id: "housing", label: "Housing", color: "#0f5257", bucket: "needs" },
-  { id: "groceries", label: "Groceries", color: "#7fae8e", bucket: "needs" },
-  { id: "transport", label: "Transport", color: "#5b8db8", bucket: "needs" },
-  { id: "utilities", label: "Utilities", color: "#e0a32e", bucket: "needs" },
-  { id: "health", label: "Health", color: "#8d6e9f", bucket: "needs" },
-  { id: "dining", label: "Dining out", color: "#c65d3b", bucket: "wants" },
-  { id: "fun", label: "Entertainment", color: "#d48c70", bucket: "wants" },
-  { id: "shopping", label: "Shopping", color: "#a3b18a", bucket: "wants" },
-  { id: "savings", label: "Savings", color: "#2e7d4f", bucket: "savings" },
+  { id: "housing", label: "Housing", color: "#3d4a68", bucket: "needs" },
+  { id: "groceries", label: "Groceries", color: "#5c7350", bucket: "needs" },
+  { id: "transport", label: "Transport", color: "#6b7f9e", bucket: "needs" },
+  { id: "utilities", label: "Utilities", color: "#a07d2c", bucket: "needs" },
+  { id: "health", label: "Health", color: "#7a5c7e", bucket: "needs" },
+  { id: "dining", label: "Dining out", color: "#9c5b3c", bucket: "wants" },
+  { id: "fun", label: "Entertainment", color: "#b07a5a", bucket: "wants" },
+  { id: "shopping", label: "Shopping", color: "#7d8b5f", bucket: "wants" },
+  { id: "savings", label: "Savings", color: "#2f5d3a", bucket: "savings" },
 ];
 
 export function categoryById(id) {
